@@ -58,8 +58,9 @@ main{max-width:640px;margin:0 auto;padding:22px 14px 40px}
 label.v{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:14px 0 5px}
 select,input[type=text],input[type=date]{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);
   font-size:16px;font-family:inherit;color:var(--ink)}
-.schakel{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.schakel button{border:0;background:var(--bg);min-height:48px;font-family:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.schakel{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.schakel button{border:0;border-left:1px solid var(--line);background:var(--bg);min-height:48px;padding:4px 6px;font-family:inherit;font-size:13.5px;line-height:1.25;color:var(--ink);cursor:pointer}
+.schakel button:first-child{border-left:0}
 .schakel button.on{background:var(--brand);color:#fff;font-weight:700}
 .hint{font-size:12.5px;color:var(--muted);margin-top:6px}
 .groot{width:100%;margin-top:4px;min-height:58px;font-size:16.5px}
@@ -80,7 +81,7 @@ select,input[type=text],input[type=date]{width:100%;min-height:48px;padding:8px 
 .bon .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
 .bon .pen{color:var(--lila);font-size:18px;flex:none}
 .badge{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:99px;padding:2px 8px;margin-right:4px;vertical-align:1px}
-.badge.geen{background:#fff2cc;color:var(--warn)}.badge.prive{background:#fce4d6;color:#8a3b00}
+.badge.geen{background:#fff2cc;color:var(--warn)}.badge.prive{background:#fce4d6;color:#8a3b00}.badge.contant{background:#e3f3e9;color:var(--ok)}
 .leeg{font-size:13.5px;color:var(--muted);padding:6px 2px}
 details.uitleg{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:12px;box-shadow:var(--shadow)}
 details.uitleg summary{cursor:pointer;font-weight:700;color:var(--brand);font-size:14px}
@@ -92,6 +93,9 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
 .sheet h3{color:var(--brand);font-size:16px;margin-bottom:4px;word-break:break-word}
 .sheet .open{font-size:13px;color:var(--brand)}
 .sheet .knoppen{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.btn.rood{background:#fbe6e4;color:var(--err)}
+.btn.rood.zeker{background:var(--err);color:#fff}
+.sheet .verwijder{width:100%;margin-top:22px}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px}
 @keyframes sp{to{transform:rotate(360deg)}}
 [hidden]{display:none!important}
@@ -146,10 +150,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
     <input type="text" id="notitie" placeholder="bv. lunch onderweg, inspectie Dordrecht" autocomplete="off" enterkeyhint="done">
     <div class="hint">Inspreken kan met het microfoontje op je toetsenbord.</div>
     <label class="v">Betaald met</label>
-    <div class="schakel" id="betaald">
-      <button data-v="zakelijk" class="on">Knab-pas (zakelijk)</button>
-      <button data-v="prive">Privé-pas</button>
-    </div>
+    <div class="schakel" id="betaald"></div>
     <label class="v" for="datum">Datum</label>
     <input type="date" id="datum">
   </div>
@@ -180,6 +181,8 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
     </ol>
     <p><b>Factuur in je mail op de iPhone?</b> Tik op de PDF › Deel-knop › OneDrive › kies de map Bonnen. Of sleep hem op de pc in Verkenner naar die map. Hij verschijnt hier dan met <i>Zonder notitie</i>; tik erop om alsnog aan te geven waarvoor hij is.</p>
     <p><b>Privé-pas</b> gebruikt voor iets zakelijks? Zet dan "Betaald met" op Privé. Die bon ziet de bankkoppeling niet, dus je boekhouder moet hem als privé-storting boeken.</p>
+    <p><b>Contant</b> betaald? Kies Contant. Ook die bon komt niet op een bankafschrift voor; je boekhouder boekt hem via kas of privé.</p>
+    <p><b>Bon eruit halen?</b> Tik op de bon in de lijst › <b>Uit de bak halen</b> (twee keer tikken). Hij gaat naar de prullenbak van OneDrive, dus per ongeluk weggehaald is terug te zetten.</p>
     <p><b>Eten en drinken</b> in een restaurant: de btw daarop is niet aftrekbaar, en de kosten zijn maar deels aftrekbaar. Daarom krijgen ze een eigen soort.</p>
     <p>Jaaroverzichten (beleggingen, verzekeringen) horen niet hier maar in Visserinspecties Finance › <b>Voor de boekhouder</b>.</p>
     <p style="color:var(--muted)">Later: bonnen automatisch uitlezen en koppelen aan de afschrijving in e-Boekhouden.</p>
@@ -202,6 +205,11 @@ const SOORTEN = [
   { id:'kantoor',   l:'Kantoor',                 f:'Kantoor',       i:'🖇️' },
   { id:'software',  l:'Software / abonnement',   f:'Software',      i:'💻' },
   { id:'overig',    l:'Overig',                  f:'Overig',        i:'📄' }
+];
+const BETAALD = [
+  { v:'zakelijk', l:'Knab-pas (zakelijk)' },
+  { v:'prive',    l:'Privé-pas' },
+  { v:'contant',  l:'Contant' }
 ];
 const MS = { client:'fdf237c9-bf46-47fa-ab3d-a8834a73e284', tenant:'984fd1fb-3d68-4c94-aff2-47f699fb5dae',
   scope:'https://graph.microsoft.com/Files.ReadWrite https://graph.microsoft.com/User.Read offline_access' };
@@ -326,6 +334,7 @@ function toonSoorten(doel, gekozenId, klik){
     doel.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on', x.dataset.id===id)); klik(id); });
 }
 function schakel(doel, waarde, klik){
+  if(!doel.children.length) doel.innerHTML = BETAALD.map(b=>`<button type="button" data-v="${b.v}">${esc(b.l)}</button>`).join('');
   doel.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on', b.dataset.v===waarde);
     b.onclick=()=>{ doel.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b)); klik(b.dataset.v); }; });
 }
@@ -455,7 +464,7 @@ function toonLijst(){
   $('lijst').innerHTML = zicht.slice(0, 150).map(b=>{
     const m = b.meta, s = m && soortVan(m.soort);
     const sub = !b.heeftNotitie ? '<span class="badge geen">zonder notitie</span>Tik om aan te geven waarvoor'
-      : m ? [ m.betaaldMet==='prive' ? '<span class="badge prive">privé betaald</span>' : '', esc(datumNL(m.datum)), s ? esc(s.l) : '', esc(m.project||''), esc(m.notitie||'') ].filter(Boolean).join(' · ')
+      : m ? [ m.betaaldMet==='prive' ? '<span class="badge prive">privé betaald</span>' : m.betaaldMet==='contant' ? '<span class="badge contant">contant</span>' : '', esc(datumNL(m.datum)), s ? esc(s.l) : '', esc(m.project||''), esc(m.notitie||'') ].filter(Boolean).join(' · ')
       : '…';
     return `<div class="bon" data-id="${esc(b.id)}"><div class="tn">${b.thumb ? `<img src="${esc(b.thumb)}" alt="" loading="lazy">` : (b.pdf?'📄':'🧾')}</div>
       <div class="tx"><div class="nm">${esc(b.naam)}</div><div class="sub">${sub}</div></div><div class="pen">✎</div></div>`;
@@ -477,15 +486,17 @@ async function bewerk(b){
     <label class="v">Waarvoor</label><div class="chips" id="e-soorten"></div>
     <label class="v" for="e-project">Project</label><select id="e-project"></select>
     <label class="v" for="e-notitie">Notitie</label><input type="text" id="e-notitie" value="${esc(m.notitie||'')}" placeholder="bv. lunch onderweg, inspectie Dordrecht" autocomplete="off">
-    <label class="v">Betaald met</label><div class="schakel" id="e-betaald"><button data-v="zakelijk">Knab-pas (zakelijk)</button><button data-v="prive">Privé-pas</button></div>
+    <label class="v">Betaald met</label><div class="schakel" id="e-betaald"></div>
     <label class="v" for="e-datum">Datum</label><input type="date" id="e-datum" value="${esc(m.datum || datumUitNaam || vandaag())}">
     <div class="knoppen"><button class="btn sec" id="e-annuleer">Annuleren</button><button class="btn" id="e-opslaan">Opslaan</button></div>
-    <div id="e-melding"></div>`;
+    <div id="e-melding"></div>
+    <button class="btn rood verwijder" id="e-weg">🗑 Uit de bak halen</button>`;
   toonSoorten($('e-soorten'), eSoort, id=>{ eSoort=id; });
   vulProjecten($('e-project'), m.project||'');
   schakel($('e-betaald'), eBetaald, v=>{ eBetaald=v; });
   $('scrim').hidden = false;
   $('e-annuleer').onclick = sluit;
+  $('e-weg').onclick = () => verwijder(b, $('e-weg'));
   $('e-opslaan').onclick = async () => {
     const nieuw = { versie:1, ...m, bestand:b.naam, datum:$('e-datum').value || vandaag(), soort:eSoort, project:$('e-project').value,
       notitie:$('e-notitie').value.trim(), betaaldMet:eBetaald, bijgewerkt:new Date().toISOString() };
@@ -501,6 +512,26 @@ async function bewerk(b){
       if(e.login) toonInlog();
     }
   };
+}
+async function verwijder(b, knop){
+  if(!knop.classList.contains('zeker')){        // eerste tik: om bevestiging vragen
+    knop.classList.add('zeker'); knop.textContent = 'Zeker? Tik nog een keer';
+    clearTimeout(knop.t); knop.t = setTimeout(()=>{ knop.classList.remove('zeker'); knop.textContent = '🗑 Uit de bak halen'; }, 4000);
+    return;
+  }
+  clearTimeout(knop.t); knop.disabled = true; knop.innerHTML = '<span class="spin"></span> Weghalen…';
+  try{
+    const r = await graph('me/drive/items/' + encodeURIComponent(b.id), { method:'DELETE' });   // gaat naar de OneDrive-prullenbak
+    if(!r.ok && r.status!==404) throw new Error('Microsoft-fout ' + r.status);
+    const r2 = await graph(padUrl(NOTES + '/' + b.naam + '.json'), { method:'DELETE' });         // notitie mee weg
+    if(!r2.ok && r2.status!==404) console.warn('notitie niet verwijderd', r2.status);
+    bonnen = bonnen.filter(x=>x.id!==b.id); delete notitieCache[b.naam];
+    sluit(); toonLijst(); melding('ok', '✓ Uit de bak gehaald. Per ongeluk? Hij staat in de prullenbak van OneDrive.');
+  }catch(e){
+    knop.disabled = false; knop.classList.remove('zeker'); knop.textContent = '🗑 Uit de bak halen';
+    $('e-melding').innerHTML = `<div class="melding err" style="margin:12px 0 0">Weghalen lukte niet: ${esc(e.message)}</div>`;
+    if(e.login) toonInlog();
+  }
 }
 function sluit(){ $('scrim').hidden = true; $('sheet').innerHTML = ''; }
 $('scrim').addEventListener('click', e=>{ if(e.target===$('scrim')) sluit(); });
