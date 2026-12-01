@@ -62,6 +62,10 @@ select,input[type=text],input[type=date]{width:100%;min-height:48px;padding:8px 
 .schakel button{border:0;border-left:1px solid var(--line);background:var(--bg);min-height:48px;padding:4px 6px;font-family:inherit;font-size:13.5px;line-height:1.25;color:var(--ink);cursor:pointer}
 .schakel button:first-child{border-left:0}
 .schakel button.on{background:var(--brand);color:#fff;font-weight:700}
+input[inputmode=decimal]{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;font-family:inherit;color:var(--ink)}
+.reken{font-size:13px;color:var(--brand);margin-top:6px;min-height:1em}
+.badge.zb{background:#e2eefb;color:#1d4f86}
+.btn.zb{width:100%;margin-top:10px}
 .hint{font-size:12.5px;color:var(--muted);margin-top:6px}
 .groot{width:100%;margin-top:4px;min-height:58px;font-size:16.5px}
 .melding{border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
@@ -141,6 +145,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
     <input type="file" id="in-bestand" accept="image/*,application/pdf" multiple hidden>
     <div class="drop" id="drop">of sleep PDF's en foto's hierheen</div>
     <div class="gekozen" id="gekozen"></div>
+    <button class="btn sec klein zb" id="b-zonderbon">✍️ Zonder bon boeken (bv. abonnement)</button>
   </div>
 
   <div class="card">
@@ -190,7 +195,9 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
     <p><b>Eten en drinken</b> in een restaurant: de btw daarop is niet aftrekbaar, en de kosten zijn maar deels aftrekbaar. Daarom krijgen ze een eigen soort.</p>
     <p>Jaaroverzichten (beleggingen, verzekeringen) horen niet hier maar in Visserinspecties Finance › <b>Voor de boekhouder</b>.</p>
     <p><b>Grootboek.</b> Elke ochtend leest Claude nieuwe bonnen uit en stelt een grootboekrekening voor. In de lijst staat die met een vraagteken (bv. <span class="badge gb voorstel">4530?</span>). Tik op de bon, kijk of het klopt en druk op <b>Opslaan</b>: dan is hij goedgekeurd (<span class="badge gb">4530</span>). Jouw keuze wordt daarna nooit meer overschreven.</p>
-    <p style="color:var(--muted)">Later: bonnen koppelen aan de afschrijving in e-Boekhouden.</p>
+    <p><b>Btw kiezen.</b> Kon Claude de btw niet goed lezen, of klopt hij niet? Tik op de bon en kies bij <b>Btw</b> het tarief (21%, 9%, 0% of geen btw). Het btw-bedrag wordt uitgerekend uit het totaal; bij een bon met twee tarieven (bv. hotel) vul je het btw-bedrag zelf in. <i>Automatisch</i> = wat Claude heeft uitgelezen.</p>
+    <p><b>Zonder bon boeken.</b> Voor iets waar je (nog) geen bon van hebt, zoals een zakelijk krantenabonnement: tik op <b>Zonder bon boeken</b>, vul leverancier, bedrag, btw en grootboek in en kies of het eenmalig is of elke maand, elk kwartaal of elk jaar terugkomt. De dagtaak zet hem in het kwartaaloverzicht (status <i>zonder bon</i>) en koppelt hem aan de afschrijving. Komt de factuur later toch binnen, dan vervangt die de boeking voor die keer. Let op: btw mag je formeel alleen aftrekken met een factuur op naam. Vraag hem op als dat kan; bij kranten staat hij meestal onder <i>Mijn account</i>.</p>
+    <p><b>Afschriften.</b> Zet de CSV-export van je Knab-rekening in OneDrive › Bonnen › <b>_afschriften</b>. De dagtaak koppelt de afschrijvingen aan de bonnen en geeft afschrijvingen zonder bon een grootboekrekening.</p>
   </details>
 </main>
 
@@ -200,6 +207,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
 /* ───────── Instellingen ───────── */
 const MAP   = 'epa/adviseur ep/Visserinspecties Finance/Bonnen';
 const NOTES = MAP + '/_notities';          // per bon een .json met soort, project, notitie, betaald met
+const ZB    = MAP + '/_zonder-bon';        // boekingen zonder bon (bv. abonnement), per boeking een .json
 const PROJ  = '0_In Behandeling';          // projectmappen voor de keuzelijst
 const SOORTEN = [   // gb = standaard grootboekrekening voor deze soort (voorstel, aan te passen per bon)
   { id:'eten',      l:'Eten/drinken onderweg',   f:'Eten onderweg', i:'🍔', gb:'4530' },
@@ -230,6 +238,9 @@ const BETAALD = [
   { v:'prive',    l:'Privé-pas' },
   { v:'contant',  l:'Contant' }
 ];
+const BTW = [ { v:'21', l:'21%' }, { v:'9', l:'9%' }, { v:'0', l:'0%' }, { v:'geen', l:'Geen btw' } ];
+const HERHAAL = [ { v:'eenmalig', l:'Eenmalig' }, { v:'maand', l:'Elke maand' }, { v:'kwartaal', l:'Elk kwartaal' }, { v:'jaar', l:'Elk jaar' } ];
+const herhaalNaam = v => (HERHAAL.find(h => h.v === v) || {}).l || '';
 const MS = { client:'fdf237c9-bf46-47fa-ab3d-a8834a73e284', tenant:'984fd1fb-3d68-4c94-aff2-47f699fb5dae',
   scope:'https://graph.microsoft.com/Files.ReadWrite https://graph.microsoft.com/User.Read offline_access' };
 
@@ -243,6 +254,18 @@ const pad2 = n => String(n).padStart(2,'0');
 const vandaag = () => { const d=new Date(); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; };
 const soortVan = id => SOORTEN.find(s => s.id === id);
 const datumNL = iso => { const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso||''); return m ? `${+m[3]}-${+m[2]}-${m[1]}` : ''; };
+// "12,50", "€ 1.234,50" of "12.5" → 12.5 (null als het geen bedrag is)
+function leesBedrag(s){
+  let t = String(s ?? '').replace(/[€\s]/g, '');
+  if(!t) return null;
+  if(t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Number(t); return isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+const euro = n => typeof n === 'number' ? '€ ' + n.toFixed(2).replace('.', ',') : '';
+const bedragVeld = n => typeof n === 'number' ? n.toFixed(2).replace('.', ',') : '';
+// btw uit een bedrag incl. btw
+const btwUit = (totaal, tarief) => { const t = tarief === 'geen' ? 0 : +tarief; return Math.round(totaal * t / (100 + t) * 100) / 100; };
+const btwLabel = t => t === 'geen' ? 'geen btw' : 'btw ' + t + '%';
 function schoon(s){ return String(s||'').replace(/[\\/:*?"<>|#%\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim(); }
 function melding(soort, tekst){ const m=$('melding'); m.className='melding '+soort; m.innerHTML=tekst; m.hidden=false;
   clearTimeout(melding.t); if(soort==='ok') melding.t=setTimeout(()=>{m.hidden=true},6000); }
@@ -276,18 +299,20 @@ async function graphJSON(pad, opts={}){
 }
 const padUrl = p => 'me/drive/root:/' + ENC(p) + ':';
 
-let notesMapKlaar = false;
-async function zorgVoorNotesMap(){
-  if(notesMapKlaar) return;
-  try { await graphJSON(padUrl(NOTES)); }
+const mapKlaar = {};
+async function zorgVoorMap(pad){
+  if(mapKlaar[pad]) return;
+  try { await graphJSON(padUrl(pad)); }
   catch(e){
     if(e.status!==404) throw e;
-    await graphJSON(padUrl(MAP)+'/children', { method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ name:'_notities', folder:{}, '@microsoft.graph.conflictBehavior':'fail' }) })
+    const i = pad.lastIndexOf('/');
+    await graphJSON(padUrl(pad.slice(0, i))+'/children', { method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ name:pad.slice(i+1), folder:{}, '@microsoft.graph.conflictBehavior':'fail' }) })
       .catch(e2=>{ if(e2.status!==409) throw e2; });   // 409 = bestaat al
   }
-  notesMapKlaar = true;
+  mapKlaar[pad] = true;
 }
+const zorgVoorNotesMap = () => zorgVoorMap(NOTES);
 async function schrijfNotitie(bestand, meta){
   await zorgVoorNotesMap();
   await graphJSON(padUrl(NOTES + '/' + bestand + '.json') + '/content?@microsoft.graph.conflictBehavior=replace',
@@ -352,11 +377,13 @@ function toonSoorten(doel, gekozenId, klik){
   doel.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ const id = b.dataset.id===gekozenId ? '' : b.dataset.id; gekozenId=id;
     doel.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on', x.dataset.id===id)); klik(id); });
 }
-function schakel(doel, waarde, klik){
-  if(!doel.children.length) doel.innerHTML = BETAALD.map(b=>`<button type="button" data-v="${b.v}">${esc(b.l)}</button>`).join('');
+function keuze(doel, opties, waarde, klik){
+  doel.style.gridTemplateColumns = `repeat(${opties.length},1fr)`;
+  doel.innerHTML = opties.map(b=>`<button type="button" data-v="${b.v}">${esc(b.l)}</button>`).join('');
   doel.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on', b.dataset.v===waarde);
     b.onclick=()=>{ doel.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b)); klik(b.dataset.v); }; });
 }
+const schakel = (doel, waarde, klik) => keuze(doel, BETAALD, waarde, klik);
 let projecten = JSON.parse(LS.get('bon_projecten','[]') || '[]');
 function vulProjecten(sel, waarde){
   const lijst = projecten.slice();
@@ -458,12 +485,25 @@ async function laadLijst(){
       let u2 = padUrl(NOTES) + '/children?$select=name&$top=999';
       while(u2){ const d = await graphJSON(u2.replace('https://graph.microsoft.com/v1.0/',''));
         (d.value||[]).forEach(i=>namen.add(i.name)); u2 = d['@odata.nextLink'] || null; }
-      notesMapKlaar = true;
+      mapKlaar[NOTES] = true;
     }catch(e){ if(e.status!==404) throw e; }
-    items.sort((a,b)=> b.name.localeCompare(a.name, 'nl', { numeric:true }) || (b.createdDateTime||'').localeCompare(a.createdDateTime||''));
+    // boekingen zonder bon: klein aantal, dus meteen allemaal inlezen
+    const zb = [];
+    try{
+      let u3 = padUrl(ZB) + '/children?$select=id,name,webUrl,file&$top=200';
+      while(u3){ const d = await graphJSON(u3.replace('https://graph.microsoft.com/v1.0/',''));
+        (d.value||[]).forEach(i=>{ if(i.file && /\.json$/i.test(i.name)) zb.push(i); }); u3 = d['@odata.nextLink'] || null; }
+      mapKlaar[ZB] = true;
+    }catch(e){ if(e.status!==404) throw e; }
+    const zbMeta = await Promise.all(zb.map(async i=>{
+      const r = await graph('me/drive/items/' + encodeURIComponent(i.id) + '/content');
+      try { return r.ok ? await r.json() : null; } catch(e) { return null; }
+    }));
     bonnen = items.map(i=>({ id:i.id, naam:i.name, url:i.webUrl, pdf:/\.pdf$/i.test(i.name),
       thumb: i.thumbnails && i.thumbnails[0] && (i.thumbnails[0].medium||i.thumbnails[0].small||{}).url,
-      heeftNotitie: namen.has(i.name + '.json'), meta: notitieCache[i.name] || null }));
+      heeftNotitie: namen.has(i.name + '.json'), meta: notitieCache[i.name] || null }))
+      .concat(zb.map((i, n)=>({ id:i.id, naam:i.name.replace(/\.json$/i, ''), url:i.webUrl, zb:true, heeftNotitie:true, meta: zbMeta[n] || {} })));
+    bonnen.sort((a,b)=> b.naam.localeCompare(a.naam, 'nl', { numeric:true }));
     toonLijst();
     // notities ophalen van de eerste 40 (nieuwste) bonnen
     const ophalen = bonnen.filter(b=>b.heeftNotitie && !b.meta).slice(0, 40);
@@ -479,18 +519,30 @@ async function laadLijst(){
 }
 // "Zonder notitie" = geen notitiebestand, of wel een bestand maar nog geen soort gekozen
 // (bv. een doorgestuurde factuur die de dagelijkse taak al heeft uitgelezen).
-const zonderNotitie = b => !b.heeftNotitie || !!(b.meta && !b.meta.soort);
+const zonderNotitie = b => !b.zb && (!b.heeftNotitie || !!(b.meta && !b.meta.soort));
+function regelZonderBon(b){
+  const m = b.meta || {}, v = m.verwerking || {};
+  const code = m.grootboek || (v.grootboek && v.grootboek.code);
+  const gb = m.grootboek ? `<span class="badge gb">${esc(m.grootboek)}</span>` : code ? `<span class="badge gb voorstel" title="Voorstel, nog niet goedgekeurd">${esc(code)}?</span>` : '';
+  const sub = '<span class="badge zb">zonder bon</span>' + gb + [ esc(m.leverancier||''), euro(m.totaal),
+    m.btwTarief !== undefined ? esc(btwLabel(m.btwTarief)) : '', m.herhaling && m.herhaling!=='eenmalig' ? esc(herhaalNaam(m.herhaling).toLowerCase()) + ' vanaf ' + esc(datumNL(m.datum)) : esc(datumNL(m.datum)),
+    m.eindDatum ? 'tot ' + esc(datumNL(m.eindDatum)) : '', esc(m.notitie||'') ].filter(Boolean).join(' · ');
+  return `<div class="bon" data-id="${esc(b.id)}"><div class="tn">${m.herhaling && m.herhaling!=='eenmalig' ? '🔁' : '✍️'}</div>
+    <div class="tx"><div class="nm">${esc(m.leverancier || b.naam)}</div><div class="sub">${sub}</div></div><div class="pen">✎</div></div>`;
+}
 function toonLijst(){
   const zicht = bonnen.filter(b => filter==='alles' || zonderNotitie(b));
   if(!zicht.length){ $('lijst').innerHTML = `<div class="leeg">${filter==='geen' ? 'Alle bonnen hebben een notitie. 👍' : 'De bak is nog leeg.'}</div>`; return; }
   $('lijst').innerHTML = zicht.slice(0, 150).map(b=>{
+    if(b.zb) return regelZonderBon(b);
     const m = b.meta, s = m && soortVan(m.soort), u = m && m.uitgelezen;
     const gelezen = u ? [ esc(u.leverancier||''), typeof u.totaal==='number' ? '€ ' + u.totaal.toFixed(2).replace('.', ',') : '' ].filter(Boolean).join(' · ') : '';
     // grootboek: vast = door John gekozen, met vraagteken = alleen nog een voorstel van de dagelijkse taak
     const vgb = u && u.grootboek && u.grootboek.code;
     const gb = m && m.grootboek ? `<span class="badge gb">${esc(m.grootboek)}</span>` : vgb ? `<span class="badge gb voorstel" title="Voorstel, nog niet goedgekeurd">${esc(vgb)}?</span>` : '';
-    const sub = zonderNotitie(b) ? '<span class="badge geen">zonder notitie</span>' + gb + (gelezen || 'Tik om aan te geven waarvoor')
-      : m ? gb + [ m.betaaldMet==='prive' ? '<span class="badge prive">privé betaald</span>' : m.betaaldMet==='contant' ? '<span class="badge contant">contant</span>' : '', esc(datumNL(m.datum)), s ? esc(s.l) : '', esc(m.project||''), esc(m.notitie||'') ].filter(Boolean).join(' · ')
+    const btwZelf = m && m.btwKeuze ? esc(btwLabel(m.btwKeuze.tarief)) + ' (zelf)' : '';
+    const sub = zonderNotitie(b) ? '<span class="badge geen">zonder notitie</span>' + gb + ([gelezen, btwZelf].filter(Boolean).join(' · ') || 'Tik om aan te geven waarvoor')
+      : m ? gb + [ btwZelf, m.betaaldMet==='prive' ? '<span class="badge prive">privé betaald</span>' : m.betaaldMet==='contant' ? '<span class="badge contant">contant</span>' : '', esc(datumNL(m.datum)), s ? esc(s.l) : '', esc(m.project||''), esc(m.notitie||'') ].filter(Boolean).join(' · ')
       : '…';
     return `<div class="bon" data-id="${esc(b.id)}"><div class="tn">${b.thumb ? `<img src="${esc(b.thumb)}" alt="" loading="lazy">` : (b.pdf?'📄':'🧾')}</div>
       <div class="tx"><div class="nm">${esc(b.naam)}</div><div class="sub">${sub}</div></div><div class="pen">✎</div></div>`;
@@ -504,6 +556,7 @@ $('b-ververs').onclick = () => laadLijst();
 /* ───────── Notitie bewerken ───────── */
 async function bewerk(b){
   if(!b) return;
+  if(b.zb) return zonderBon(b);
   if(b.heeftNotitie && !b.meta){ b.meta = await leesNotitie(b.naam); if(b.meta) notitieCache[b.naam]=b.meta; }
   const m = b.meta || {};
   const datumUitNaam = (/^(\d{4}-\d{2}-\d{2})/.exec(b.naam)||[])[1];
@@ -514,6 +567,12 @@ async function bewerk(b){
     <label class="v">Waarvoor</label><div class="chips" id="e-soorten"></div>
     <label class="v" for="e-grootboek">Grootboek</label><select id="e-grootboek"></select>
     <div id="e-gb-uitleg" class="gb-uitleg"></div>
+    <label class="v">Btw</label><div class="schakel" id="e-btw"></div>
+    <div class="twee" id="e-btw-velden" style="margin-top:8px">
+      <div><label class="v" for="e-totaal" style="margin-top:0">Totaal incl. btw</label><input type="text" inputmode="decimal" id="e-totaal" placeholder="0,00" autocomplete="off"></div>
+      <div><label class="v" for="e-btwbedrag" style="margin-top:0">Btw-bedrag</label><input type="text" inputmode="decimal" id="e-btwbedrag" placeholder="0,00" autocomplete="off"></div>
+    </div>
+    <div id="e-btw-uitleg" class="gb-uitleg"></div>
     <label class="v" for="e-project">Project</label><select id="e-project"></select>
     <label class="v" for="e-notitie">Notitie</label><input type="text" id="e-notitie" value="${esc(m.notitie||'')}" placeholder="bv. lunch onderweg, inspectie Dordrecht" autocomplete="off">
     <label class="v">Betaald met</label><div class="schakel" id="e-betaald"></div>
@@ -533,6 +592,25 @@ async function bewerk(b){
     if(!gbAangeraakt && !voorstel){ eGb = ((soortVan(id)||{}).gb) || ''; vulGb(); } });
   vulProjecten($('e-project'), m.project||'');
   schakel($('e-betaald'), eBetaald, v=>{ eBetaald=v; });
+  // btw: 'auto' = wat Claude heeft uitgelezen, anders John's eigen keuze (gaat boven het uitlezen)
+  const ul = m.uitgelezen || null;
+  let eBtw = m.btwKeuze ? String(m.btwKeuze.tarief) : 'auto', btwHand = false;
+  const btwGelezen = !ul ? 'Claude leest de btw de volgende ochtend uit.'
+    : 'Claude las: ' + [ euro(ul.totaal), (ul.btw||[]).map(x=>'btw ' + x.tarief + '% ' + euro(x.bedrag)).join(' + '),
+        typeof ul.aftrekbareBtw === 'number' ? 'aftrekbaar ' + euro(ul.aftrekbareBtw) : '' ].filter(Boolean).join(' · ');
+  $('e-totaal').value = bedragVeld(m.btwKeuze ? m.btwKeuze.totaal : ul && ul.totaal);
+  $('e-btwbedrag').value = bedragVeld(m.btwKeuze ? m.btwKeuze.bedrag : null);
+  const rekenBtw = () => {
+    $('e-btw-velden').hidden = eBtw === 'auto';
+    $('e-btw-uitleg').textContent = eBtw === 'auto' ? btwGelezen : (ul ? btwGelezen + '. Jouw keuze gaat voor.' : '');
+    if(eBtw === 'auto' || btwHand) return;
+    const t = leesBedrag($('e-totaal').value);
+    $('e-btwbedrag').value = t === null ? '' : bedragVeld(btwUit(t, eBtw));
+  };
+  keuze($('e-btw'), [{ v:'auto', l:'Automatisch' }].concat(BTW), eBtw, v=>{ eBtw = v; btwHand = false; rekenBtw(); });
+  $('e-totaal').oninput = rekenBtw;
+  $('e-btwbedrag').oninput = () => { btwHand = true; };
+  rekenBtw();
   $('scrim').hidden = false;
   $('e-annuleer').onclick = sluit;
   $('e-weg').onclick = () => verwijder(b, $('e-weg'));
@@ -540,6 +618,13 @@ async function bewerk(b){
     const nieuw = { versie:1, ...m, bestand:b.naam, datum:$('e-datum').value || vandaag(), soort:eSoort, project:$('e-project').value,
       notitie:$('e-notitie').value.trim(), betaaldMet:eBetaald, grootboek:eGb, bijgewerkt:new Date().toISOString() };
     if(!nieuw.toegevoegd) nieuw.toegevoegd = nieuw.bijgewerkt;
+    if(eBtw === 'auto') delete nieuw.btwKeuze;
+    else {
+      const t = leesBedrag($('e-totaal').value), bb = leesBedrag($('e-btwbedrag').value);
+      const fout = t === null || t <= 0 ? 'Vul het totaal incl. btw in.' : bb === null || bb < 0 || bb > t ? 'Het btw-bedrag klopt niet.' : '';
+      if(fout){ $('e-melding').innerHTML = `<div class="melding err" style="margin:12px 0 0">${fout}</div>`; return; }
+      nieuw.btwKeuze = { tarief: eBtw === 'geen' ? 'geen' : +eBtw, totaal: t, bedrag: bb, op: nieuw.bijgewerkt };
+    }
     $('e-opslaan').disabled = true; $('e-opslaan').innerHTML = '<span class="spin"></span>';
     try{
       await schrijfNotitie(b.naam, nieuw);
@@ -572,6 +657,114 @@ async function verwijder(b, knop){
     if(e.login) toonInlog();
   }
 }
+/* ───────── Zonder bon boeken ───────── */
+// b = bestaande boeking uit de lijst, of leeg voor een nieuwe
+function zonderBon(b){
+  if(!ingelogd()){ toonInlog(); melding('err', 'Log eerst in; een boeking zonder bon gaat meteen naar OneDrive.'); return; }
+  const m = (b && b.meta) || {}, nieuwe = !b;
+  let eBtw = m.btwTarief !== undefined ? String(m.btwTarief) : '21', btwHand = false;
+  let eBetaald = m.betaaldMet || 'zakelijk', eHerhaal = m.herhaling || 'eenmalig', eGb = m.grootboek || '';
+  const voorstel = m.verwerking && m.verwerking.grootboek;
+  $('sheet').innerHTML = `<h3>${nieuwe ? 'Zonder bon boeken' : 'Boeking zonder bon'}</h3>
+    <div class="hint" style="margin-top:2px">Voor iets waar je (nog) geen bon van hebt, zoals een abonnement. Btw mag je formeel alleen aftrekken met een factuur op naam: vraag hem op als dat kan.</div>
+    <label class="v" for="z-lev">Leverancier</label><input type="text" id="z-lev" value="${esc(m.leverancier||'')}" placeholder="bv. NRC, Cobouw" autocomplete="off">
+    <label class="v" for="z-totaal">Bedrag incl. btw</label><input type="text" inputmode="decimal" id="z-totaal" value="${esc(bedragVeld(m.totaal))}" placeholder="0,00" autocomplete="off">
+    <label class="v">Btw</label><div class="schakel" id="z-btw"></div>
+    <label class="v" for="z-btwbedrag">Btw-bedrag</label><input type="text" inputmode="decimal" id="z-btwbedrag" value="${esc(bedragVeld(m.btwBedrag))}" placeholder="0,00" autocomplete="off">
+    <div class="reken" id="z-reken"></div>
+    <label class="v" for="z-gb">Grootboek</label><select id="z-gb"></select>
+    <div class="gb-uitleg" id="z-gb-uitleg"></div>
+    <label class="v" for="z-project">Project <span style="text-transform:none;letter-spacing:0">(mag leeg)</span></label><select id="z-project"></select>
+    <label class="v" for="z-notitie">Notitie</label><input type="text" id="z-notitie" value="${esc(m.notitie||'')}" placeholder="bv. zakelijk krantenabonnement" autocomplete="off">
+    <label class="v">Betaald met</label><div class="schakel" id="z-betaald"></div>
+    <label class="v">Herhalen</label><div class="schakel" id="z-herhaal"></div>
+    <label class="v" for="z-datum" id="z-datum-l">Datum</label><input type="date" id="z-datum" value="${esc(m.datum || vandaag())}">
+    <div id="z-eind-blok"><label class="v" for="z-eind">Stoppen na <span style="text-transform:none;letter-spacing:0">(mag leeg)</span></label><input type="date" id="z-eind" value="${esc(m.eindDatum||'')}"></div>
+    <div class="knoppen"><button class="btn sec" id="z-annuleer">Annuleren</button><button class="btn" id="z-opslaan">Opslaan</button></div>
+    <div id="z-melding"></div>
+    ${nieuwe ? '' : '<button class="btn rood verwijder" id="z-weg">🗑 Boeking verwijderen</button>'}`;
+  $('z-gb').innerHTML = `<option value="">— laat Claude voorstellen —</option>` + GROOTBOEK.map(g=>`<option value="${g[0]}"${g[0]===eGb?' selected':''}>${g[0]} · ${esc(g[1])}</option>`).join('');
+  $('z-gb-uitleg').textContent = !eGb && voorstel && voorstel.code ? `Voorstel van Claude: ${voorstel.code} · ${gbNaam(voorstel.code)}${voorstel.reden ? ' (' + voorstel.reden + ')' : ''}` : '';
+  $('z-gb').onchange = e => { eGb = e.target.value; $('z-gb-uitleg').textContent = ''; };
+  vulProjecten($('z-project'), m.project||'');
+  const reken = () => {
+    const t = leesBedrag($('z-totaal').value);
+    if(!btwHand) $('z-btwbedrag').value = t === null ? '' : bedragVeld(btwUit(t, eBtw));
+    const bb = leesBedrag($('z-btwbedrag').value);
+    $('z-reken').textContent = t !== null && bb !== null ? `Excl. btw ${euro(Math.round((t - bb) * 100) / 100)}` : '';
+  };
+  keuze($('z-btw'), BTW, eBtw, v=>{ eBtw = v; btwHand = false; reken(); });
+  $('z-totaal').oninput = reken;
+  $('z-btwbedrag').oninput = () => { btwHand = true; reken(); };
+  if(m.btwBedrag !== undefined && m.totaal !== undefined && btwUit(m.totaal, eBtw) !== m.btwBedrag) btwHand = true;   // eerder met de hand aangepast
+  reken();
+  keuze($('z-betaald'), BETAALD, eBetaald, v=>{ eBetaald = v; });
+  const toonHerhaal = () => { const h = eHerhaal !== 'eenmalig';
+    $('z-eind-blok').hidden = !h; $('z-datum-l').textContent = h ? 'Eerste keer' : 'Datum'; };
+  keuze($('z-herhaal'), HERHAAL, eHerhaal, v=>{ eHerhaal = v; toonHerhaal(); });
+  toonHerhaal();
+  $('scrim').hidden = false;
+  $('z-annuleer').onclick = sluit;
+  if(!nieuwe) $('z-weg').onclick = () => verwijderZonderBon(b, $('z-weg'));
+  $('z-opslaan').onclick = async () => {
+    const fout = t => { $('z-melding').innerHTML = `<div class="melding err" style="margin:12px 0 0">${esc(t)}</div>`; };
+    const lev = $('z-lev').value.trim(), t = leesBedrag($('z-totaal').value), bb = leesBedrag($('z-btwbedrag').value);
+    if(!lev) return fout('Vul de leverancier in.');
+    if(t === null || t <= 0) return fout('Vul het bedrag incl. btw in.');
+    if(bb === null || bb < 0 || bb > t) return fout('Het btw-bedrag klopt niet.');
+    const datum = $('z-datum').value || vandaag(), eind = eHerhaal !== 'eenmalig' ? $('z-eind').value : '';
+    if(eind && eind < datum) return fout('"Stoppen na" ligt vóór de eerste keer.');
+    if(!navigator.onLine) return fout('Geen verbinding. Probeer het zo nog eens.');
+    const nu = new Date().toISOString();
+    const meta = { versie:1, ...m, type:'zonderBon', datum, leverancier:lev, totaal:t, btwTarief: eBtw === 'geen' ? 'geen' : +eBtw, btwBedrag:bb,
+      grootboek:eGb, project:$('z-project').value, notitie:$('z-notitie').value.trim(), betaaldMet:eBetaald, herhaling:eHerhaal,
+      bijgewerkt:nu, toegevoegd: m.toegevoegd || nu };
+    if(eind) meta.eindDatum = eind; else delete meta.eindDatum;
+    $('z-opslaan').disabled = true; $('z-opslaan').innerHTML = '<span class="spin"></span>';
+    try{
+      if(nieuwe){
+        await zorgVoorMap(ZB);
+        const basis = schoon(`${datum} Zonder bon - ${lev}` + (meta.notitie ? ' - ' + meta.notitie : '')).slice(0, 90).trim();
+        for(let n = 1; ; n++){   // vrije naam zoeken: bij een dubbele naam (2), (3), ...
+          meta.bestand = basis + (n > 1 ? ` (${n})` : '') + '.json';
+          try{
+            await graphJSON(padUrl(ZB + '/' + meta.bestand) + '/content?@microsoft.graph.conflictBehavior=fail',
+              { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(meta, null, 2) });
+            break;
+          }catch(e){ if(e.status !== 409 || n >= 9) throw e; }
+        }
+      } else {
+        await graphJSON('me/drive/items/' + encodeURIComponent(b.id) + '/content',
+          { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(meta, null, 2) });
+        b.meta = meta;
+      }
+      sluit(); melding('ok', nieuwe ? '✓ Geboekt zonder bon.' : '✓ Boeking opgeslagen.');
+      if(nieuwe) laadLijst(); else toonLijst();
+    }catch(e){
+      $('z-opslaan').disabled = false; $('z-opslaan').textContent = 'Opslaan';
+      fout(e.message); if(e.login) toonInlog();
+    }
+  };
+}
+async function verwijderZonderBon(b, knop){
+  if(!knop.classList.contains('zeker')){
+    knop.classList.add('zeker'); knop.textContent = 'Zeker? Tik nog een keer';
+    clearTimeout(knop.t); knop.t = setTimeout(()=>{ knop.classList.remove('zeker'); knop.textContent = '🗑 Boeking verwijderen'; }, 4000);
+    return;
+  }
+  clearTimeout(knop.t); knop.disabled = true; knop.innerHTML = '<span class="spin"></span> Verwijderen…';
+  try{
+    const r = await graph('me/drive/items/' + encodeURIComponent(b.id), { method:'DELETE' });   // naar de OneDrive-prullenbak
+    if(!r.ok && r.status!==404) throw new Error('Microsoft-fout ' + r.status);
+    bonnen = bonnen.filter(x=>x.id!==b.id);
+    sluit(); toonLijst(); melding('ok', '✓ Boeking verwijderd. Per ongeluk? Hij staat in de prullenbak van OneDrive.');
+  }catch(e){
+    knop.disabled = false; knop.classList.remove('zeker'); knop.textContent = '🗑 Boeking verwijderen';
+    $('z-melding').innerHTML = `<div class="melding err" style="margin:12px 0 0">Verwijderen lukte niet: ${esc(e.message)}</div>`;
+    if(e.login) toonInlog();
+  }
+}
+$('b-zonderbon').onclick = () => zonderBon(null);
 function sluit(){ $('scrim').hidden = true; $('sheet').innerHTML = ''; }
 $('scrim').addEventListener('click', e=>{ if(e.target===$('scrim')) sluit(); });
 
