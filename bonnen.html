@@ -66,6 +66,9 @@ input[inputmode=decimal]{width:100%;min-height:48px;padding:8px 12px;border:1px 
 .reken{font-size:13px;color:var(--brand);margin-top:6px;min-height:1em}
 .badge.zb{background:#e2eefb;color:#1d4f86}
 .btn.zb{width:100%;margin-top:10px}
+.duim.afs{background:#e2eefb;color:#1d4f86;border-color:#9bbbe0}
+.duim.wissel{cursor:pointer}
+.duim div{word-break:break-word}
 .hint{font-size:12.5px;color:var(--muted);margin-top:6px}
 .groot{width:100%;margin-top:4px;min-height:58px;font-size:16.5px}
 .melding{border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
@@ -142,7 +145,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
       <button class="btn sec" id="b-bestand">📎 Bestand kiezen</button>
     </div>
     <input type="file" id="in-foto" accept="image/*" capture="environment" hidden>
-    <input type="file" id="in-bestand" accept="image/*,application/pdf" multiple hidden>
+    <input type="file" id="in-bestand" accept="image/*,application/pdf,.csv,text/csv" multiple hidden>
     <div class="drop" id="drop">of sleep PDF's en foto's hierheen</div>
     <div class="gekozen" id="gekozen"></div>
     <button class="btn sec klein zb" id="b-zonderbon">✍️ Zonder bon boeken (bv. abonnement)</button>
@@ -197,7 +200,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
     <p><b>Grootboek.</b> Elke ochtend leest Claude nieuwe bonnen uit en stelt een grootboekrekening voor. In de lijst staat die met een vraagteken (bv. <span class="badge gb voorstel">4530?</span>). Tik op de bon, kijk of het klopt en druk op <b>Opslaan</b>: dan is hij goedgekeurd (<span class="badge gb">4530</span>). Jouw keuze wordt daarna nooit meer overschreven.</p>
     <p><b>Btw kiezen.</b> Kon Claude de btw niet goed lezen, of klopt hij niet? Tik op de bon en kies bij <b>Btw</b> het tarief (21%, 9%, 0% of geen btw). Het btw-bedrag wordt uitgerekend uit het totaal; bij een bon met twee tarieven (bv. hotel) vul je het btw-bedrag zelf in. <i>Automatisch</i> = wat Claude heeft uitgelezen.</p>
     <p><b>Zonder bon boeken.</b> Voor iets waar je (nog) geen bon van hebt, zoals een zakelijk krantenabonnement: tik op <b>Zonder bon boeken</b>, vul leverancier, bedrag, btw en grootboek in en kies of het eenmalig is of elke maand, elk kwartaal of elk jaar terugkomt. De dagtaak zet hem in het kwartaaloverzicht (status <i>zonder bon</i>) en koppelt hem aan de afschrijving. Komt de factuur later toch binnen, dan vervangt die de boeking voor die keer. Let op: btw mag je formeel alleen aftrekken met een factuur op naam. Vraag hem op als dat kan; bij kranten staat hij meestal onder <i>Mijn account</i>.</p>
-    <p><b>Afschriften.</b> Zet de CSV-export van je Knab-rekening in OneDrive › Bonnen › <b>_afschriften</b>. De dagtaak koppelt de afschrijvingen aan de bonnen en geeft afschrijvingen zonder bon een grootboekrekening.</p>
+    <p><b>Afschriften.</b> Sleep of kies het afschrift van je Knab-rekening gewoon hier (liefst de CSV-export, een PDF kan ook). Een CSV wordt altijd als afschrift herkend, een PDF als "afschrift" of "transacties" in de naam staat; staat er 🏦 Afschrift op het bestandje, dan gaat het naar Bonnen › <b>_afschriften</b>. Klopt het niet? Tik op de PDF om te wisselen tussen bon en afschrift. De dagtaak koppelt de afschrijvingen aan de bonnen en geeft afschrijvingen zonder bon een grootboekrekening.</p>
   </details>
 </main>
 
@@ -208,6 +211,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
 const MAP   = 'epa/adviseur ep/Visserinspecties Finance/Bonnen';
 const NOTES = MAP + '/_notities';          // per bon een .json met soort, project, notitie, betaald met
 const ZB    = MAP + '/_zonder-bon';        // boekingen zonder bon (bv. abonnement), per boeking een .json
+const AFS   = MAP + '/_afschriften';       // bankafschriften (CSV of PDF) voor de dagtaak
 const PROJ  = '0_In Behandeling';          // projectmappen voor de keuzelijst
 const SOORTEN = [   // gb = standaard grootboekrekening voor deze soort (voorstel, aan te passen per bon)
   { id:'eten',      l:'Eten/drinken onderweg',   f:'Eten onderweg', i:'🍔', gb:'4530' },
@@ -349,25 +353,38 @@ async function verklein(blob){
     return (await new Promise(r=>c.toBlob(r,'image/jpeg',.85))) || blob;
   }catch(e){ return blob; }   // bv. HEIC op de pc: dan het origineel
 }
+// Bankafschrift herkennen: een CSV is altijd een afschrift, een PDF als de naam erop wijst (bv. "Rekeningafschrift november 2026.pdf")
+const lijktAfschrift = naam => /afschrift|rekeningoverzicht|transactie|mutatie|bankexport/i.test(naam || '');
 async function voegToe(files){
   for(const f of files){
     const isPdf = f.type==='application/pdf' || /\.pdf$/i.test(f.name||'');
     const isImg = /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name||'');
-    if(!isPdf && !isImg){ melding('err', `${esc(f.name)} is geen foto of PDF.`); continue; }
+    const isCsv = f.type==='text/csv' || /\.csv$/i.test(f.name||'');
+    if(!isPdf && !isImg && !isCsv){ melding('err', `${esc(f.name)} is geen foto, PDF of CSV-afschrift.`); continue; }
+    if(isCsv){ gekozen.push({ blob:f, naam:f.name||'', type:'text/csv', url:null, csv:true, afschrift:true }); continue; }
     const blob = isPdf ? f : await verklein(f);
     const type = isPdf ? 'application/pdf' : (blob.type || 'image/jpeg');
-    gekozen.push({ blob, naam:f.name||'', type, url: isPdf ? null : URL.createObjectURL(blob) });
+    gekozen.push({ blob, naam:f.name||'', type, url: isPdf ? null : URL.createObjectURL(blob), afschrift: isPdf && lijktAfschrift(f.name) });
   }
   toonGekozen();
 }
 function toonGekozen(){
-  $('gekozen').innerHTML = gekozen.map((g,i)=>`<div class="duim">${g.url?`<img src="${g.url}" alt="">`:`<div><span class="pdf">📄</span>${esc((g.naam||'PDF').slice(0,22))}</div>`}
-    <button class="weg" data-i="${i}" aria-label="Weghalen">×</button></div>`).join('');
-  $('gekozen').querySelectorAll('.weg').forEach(b=>b.onclick=()=>{ const g=gekozen.splice(+b.dataset.i,1)[0]; if(g&&g.url) URL.revokeObjectURL(g.url); toonGekozen(); });
-  const n = gekozen.length;
+  $('gekozen').innerHTML = gekozen.map((g,i)=>{
+    const binnen = g.afschrift ? `<div><span class="pdf">🏦</span><b>Afschrift</b><br>${esc((g.naam||'').slice(0,18))}</div>`
+      : g.url ? `<img src="${g.url}" alt="">` : `<div><span class="pdf">📄</span>${esc((g.naam||'PDF').slice(0,22))}</div>`;
+    const wissel = g.type==='application/pdf' && !g.csv;   // een PDF kan bon of afschrift zijn: tikken wisselt
+    return `<div class="duim${g.afschrift?' afs':''}${wissel?' wissel':''}" data-i="${i}"${wissel?' title="Tik om te wisselen tussen bon en afschrift"':''}>${binnen}
+      <button class="weg" data-i="${i}" aria-label="Weghalen">×</button></div>`; }).join('');
+  $('gekozen').querySelectorAll('.weg').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const g=gekozen.splice(+b.dataset.i,1)[0]; if(g&&g.url) URL.revokeObjectURL(g.url); toonGekozen(); });
+  $('gekozen').querySelectorAll('.duim.wissel').forEach(d=>d.onclick=()=>{ const g=gekozen[+d.dataset.i]; g.afschrift=!g.afschrift; toonGekozen(); });
+  const n = gekozen.length, nA = gekozen.filter(g=>g.afschrift).length, nB = n - nA;
+  const pdfs = gekozen.some(g=>g.type==='application/pdf' && !g.csv);
   $('b-bak').disabled = !n;
-  $('b-bak').textContent = n>1 ? `${n} bonnen in de bak` : 'In de bak';
-  $('bak-hint').textContent = n ? (soort ? '' : 'Tip: tik nog aan waarvoor het is.') : 'Kies eerst een foto of bestand.';
+  $('b-bak').textContent = !nA ? (n>1 ? `${n} bonnen in de bak` : 'In de bak')
+    : !nB ? (nA>1 ? `${nA} afschriften in de bak` : 'Afschrift in de bak') : `${n} bestanden in de bak`;
+  $('bak-hint').textContent = !n ? 'Kies eerst een foto of bestand.'
+    : [ nA ? 'Afschriften gaan naar Bonnen › _afschriften.' : '', nB && !soort ? 'Tip: tik nog aan waarvoor het is.' : '',
+        pdfs ? 'Tik op een PDF om te wisselen tussen bon en afschrift.' : '' ].filter(Boolean).join(' ');
 }
 
 /* ───────── Formulier ───────── */
@@ -419,33 +436,41 @@ $('b-bak').onclick = async () => {
   if(!gekozen.length) return;
   const meta = { versie:1, datum: $('datum').value || vandaag(), soort, project: $('project').value,
     notitie: $('notitie').value.trim(), betaaldMet: betaald };
-  const meer = gekozen.length > 1;
-  for(let i=0; i<gekozen.length; i++){
-    const g = gekozen[i];
-    const ext = g.type==='application/pdf' ? 'pdf' : /png/.test(g.type) ? 'png' : /hei[cf]/.test(g.type) ? 'heic' : 'jpg';
-    await wachtErbij({ blob:g.blob, type:g.type, naam: bestandsnaam(meta, ext, meer ? i+1 : 0),
-      meta: { ...meta, origineleNaam: g.naam || '', toegevoegd: new Date().toISOString() }, ts: Date.now() });
+  const bonnenErin = gekozen.filter(g=>!g.afschrift), meer = bonnenErin.length > 1;
+  for(const g of gekozen){
+    const ext = g.csv ? 'csv' : g.type==='application/pdf' ? 'pdf' : /png/.test(g.type) ? 'png' : /hei[cf]/.test(g.type) ? 'heic' : 'jpg';
+    if(g.afschrift){   // afschrift: oorspronkelijke naam houden, geen notitie
+      const basis = schoon((g.naam||'').replace(/\.[^.]+$/, '')) || `${vandaag()} Afschrift`;
+      await wachtErbij({ blob:g.blob, type:g.type, naam: basis.slice(0, 90).trim() + '.' + ext, doel:'afschrift', ts: Date.now() });
+    } else {
+      const i = bonnenErin.indexOf(g);
+      await wachtErbij({ blob:g.blob, type:g.type, naam: bestandsnaam(meta, ext, meer ? i+1 : 0),
+        meta: { ...meta, origineleNaam: g.naam || '', toegevoegd: new Date().toISOString() }, ts: Date.now() });
+    }
     if(g.url) URL.revokeObjectURL(g.url);
   }
   const n = gekozen.length;
   gekozen = []; soort = ''; toonSoorten($('soorten'), '', id=>{ soort=id; toonGekozen(); });
   $('notitie').value = ''; betaald = 'zakelijk'; schakel($('betaald'), 'zakelijk', v=>{ betaald=v; });
   toonGekozen();
-  melding('info', `<span class="spin"></span> ${n>1?n+' bonnen':'Bon'} in de bak — versturen…`);
+  melding('info', `<span class="spin"></span> ${n>1?n+' bestanden':'Bestand'} in de bak — versturen…`);
   await verstuur(true);
 };
 
 let bezig = false;
 async function verstuur(naToevoegen){
   if(bezig) return; bezig = true;
-  let gelukt = 0, fout = null;
+  let gelukt = 0, geluktAfs = 0, fout = null;
   try{
     const alle = await wachtAlle();
     if(alle.length && ingelogd() && navigator.onLine){
       for(const rec of alle){
         try{
-          const item = await graphJSON(padUrl(MAP + '/' + rec.naam) + '/content?@microsoft.graph.conflictBehavior=rename',
+          const afs = rec.doel === 'afschrift';
+          if(afs) await zorgVoorMap(AFS);
+          const item = await graphJSON(padUrl((afs ? AFS : MAP) + '/' + rec.naam) + '/content?@microsoft.graph.conflictBehavior=rename',
             { method:'PUT', headers:{'Content-Type':rec.type}, body:rec.blob });
+          if(afs){ await wachtWeg(rec.id); geluktAfs++; continue; }
           await schrijfNotitie(item.name, { ...rec.meta, bestand:item.name });
           await wachtWeg(rec.id); gelukt++;
         }catch(e){ fout = e; rec.err = String(e.message||e); await wachtZet(rec); if(e.login) break; }
@@ -456,7 +481,10 @@ async function verstuur(naToevoegen){
   const rest = (await wachtAlle()).length;
   if(fout && fout.login){ toonInlog(); melding('err', 'Je inlog is verlopen. Log opnieuw in; de bonnen blijven bewaard tot dan.'); }
   else if(fout) melding('err', `Versturen lukte niet: ${esc(fout.message)}. De bon blijft bewaard en gaat later mee.`);
-  else if(gelukt) { melding('ok', `✓ ${gelukt>1?gelukt+' bonnen':'Bon'} in OneDrive › Bonnen${rest?`, ${rest} wacht nog`:''}.`); laadLijst(); }
+  else if(gelukt || geluktAfs) {
+    const delen = [ gelukt ? `${gelukt>1?gelukt+' bonnen':'Bon'} in OneDrive › Bonnen` : '',
+      geluktAfs ? `${geluktAfs>1?geluktAfs+' afschriften':'Afschrift'} in Bonnen › _afschriften (wordt de volgende ochtend verwerkt)` : '' ].filter(Boolean);
+    melding('ok', `✓ ${delen.join('; ')}${rest?`, ${rest} wacht nog`:''}.`); if(gelukt) laadLijst(); }
   else if(naToevoegen && rest) melding('info', !ingelogd() ? '📥 Bewaard op dit toestel. Log in om te versturen.' : '📥 Geen verbinding: bewaard op dit toestel, gaat vanzelf mee zodra er bereik is.');
 }
 async function toonWacht(){
