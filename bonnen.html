@@ -177,6 +177,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
     <div class="filter">
       <button data-f="alles" class="on">Alles</button>
       <button data-f="geen">Zonder notitie</button>
+      <button data-f="afschrift" id="f-afschrift">🏦 Afschrift</button>
       <button class="ver" id="b-ververs" aria-label="Vernieuwen">↻</button>
     </div>
     <div id="lijst"><div class="leeg">Nog niet geladen.</div></div>
@@ -201,6 +202,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
     <p><b>Btw kiezen.</b> Kon Claude de btw niet goed lezen, of klopt hij niet? Tik op de bon en kies bij <b>Btw</b> het tarief (21%, 9%, 0% of geen btw). Het btw-bedrag wordt uitgerekend uit het totaal; bij een bon met twee tarieven (bv. hotel) vul je het btw-bedrag zelf in. <i>Automatisch</i> = wat Claude heeft uitgelezen.</p>
     <p><b>Zonder bon boeken.</b> Voor iets waar je (nog) geen bon van hebt, zoals een zakelijk krantenabonnement: tik op <b>Zonder bon boeken</b>, vul leverancier, bedrag, btw en grootboek in en kies of het eenmalig is of elke maand, elk kwartaal of elk jaar terugkomt. De dagtaak zet hem in het kwartaaloverzicht (status <i>zonder bon</i>) en koppelt hem aan de afschrijving. Komt de factuur later toch binnen, dan vervangt die de boeking voor die keer. Let op: btw mag je formeel alleen aftrekken met een factuur op naam. Vraag hem op als dat kan; bij kranten staat hij meestal onder <i>Mijn account</i>.</p>
     <p><b>Afschriften.</b> Sleep of kies het afschrift van je Knab-rekening gewoon hier (liefst de CSV-export, een PDF kan ook). Een CSV wordt altijd als afschrift herkend, een PDF als "afschrift" of "transacties" in de naam staat; staat er 🏦 Afschrift op het bestandje, dan gaat het naar Bonnen › <b>_afschriften</b>. Klopt het niet? Tik op de PDF om te wisselen tussen bon en afschrift. De dagtaak koppelt de afschrijvingen aan de bonnen en geeft afschrijvingen zonder bon een grootboekrekening.</p>
+    <p><b>Afschrijvingen nakijken.</b> Tik in de lijst op <b>🏦 Afschrift</b>. Bovenaan staat wat op jou wacht (het getal tussen haakjes). Tik op een afschrijving om het grootboek te kiezen, een notitie te zetten (bv. "lunch met klant") of meteen de bon erbij te doen. Vink <i>Altijd zo voor …</i> aan, dan krijgt die tegenpartij voortaan vanzelf dat grootboek. <i>Heb ik niet</i> = er komt geen bon; dan wordt hij zonder btw-aftrek geboekt.</p>
   </details>
 </main>
 
@@ -532,6 +534,7 @@ async function laadLijst(){
       heeftNotitie: namen.has(i.name + '.json'), meta: notitieCache[i.name] || null }))
       .concat(zb.map((i, n)=>({ id:i.id, naam:i.name.replace(/\.json$/i, ''), url:i.webUrl, zb:true, heeftNotitie:true, meta: zbMeta[n] || {} })));
     bonnen.sort((a,b)=> b.naam.localeCompare(a.naam, 'nl', { numeric:true }));
+    await laadAfschriften();
     toonLijst();
     // notities ophalen van de eerste 40 (nieuwste) bonnen
     const ophalen = bonnen.filter(b=>b.heeftNotitie && !b.meta).slice(0, 40);
@@ -558,7 +561,142 @@ function regelZonderBon(b){
   return `<div class="bon" data-id="${esc(b.id)}"><div class="tn">${m.herhaling && m.herhaling!=='eenmalig' ? '🔁' : '✍️'}</div>
     <div class="tx"><div class="nm">${esc(m.leverancier || b.naam)}</div><div class="sub">${sub}</div></div><div class="pen">✎</div></div>`;
 }
+/* ───────── Afschriften (verwerkt door de dagtaak) ───────── */
+// afs = [{ fileId, fileName, t }] — één regel per afschrijving; tegenpartijen = vaste grootboekregels van John
+let afs = [], tegenpartijen = { regels:[] };
+const normNaam = s => String(s||'').toLowerCase().replace(/[^a-z0-9]/g, '');
+const regelVoor = t => (tegenpartijen.regels||[]).find(r => (r.iban && t.tegenrekening && r.iban.replace(/\s/g,'') === t.tegenrekening.replace(/\s/g,'')) || (r.tegenpartij && normNaam(r.tegenpartij) === normNaam(t.tegenpartij)));
+// grootboek van een afschrijving: John's keuze > vaste regel > voorstel van de dagtaak
+function afsGrootboek(t){
+  if(t.grootboekJohn) return { code:t.grootboekJohn, goed:true };
+  const r = regelVoor(t); if(r && r.grootboek) return { code:r.grootboek, goed:true };
+  const g = t.grootboek || {}; return { code:g.code || '', goed: g.reden === 'zoals eerder door John gekozen' };
+}
+// wacht op John: twijfelgeval zonder zijn keuze, of bon ontbreekt en nog niets aangeleverd
+const afsOpen = t => (t.status === 'controleren' && !t.grootboekJohn) || (t.status === 'bon ontbreekt' && !t.bonJohn && !t.geenBonJohn);
+async function laadAfschriften(){
+  try{
+    const d = await graphJSON(padUrl(AFS) + '/children?$select=id,name,file&$top=200');
+    const lijst = (d.value||[]).filter(i => i.file && /\.json$/i.test(i.name));
+    const docs = await Promise.all(lijst.map(async i => {
+      const r = await graph('me/drive/items/' + encodeURIComponent(i.id) + '/content');
+      try { return r.ok ? { i, d: await r.json() } : null; } catch(e) { return null; }
+    }));
+    afs = []; tegenpartijen = { regels:[] };
+    docs.filter(Boolean).forEach(({ i, d }) => {
+      if(i.name === '_tegenpartijen.json'){ tegenpartijen = d && d.regels ? d : { regels:[] }; return; }
+      (d.transacties||[]).forEach(t => afs.push({ fileId:i.id, fileName:i.name, t }));
+    });
+    afs.sort((a,b) => (afsOpen(b.t) - afsOpen(a.t)) || b.t.datum.localeCompare(a.t.datum));
+  }catch(e){ if(e.status !== 404) console.warn('afschriften', e); }
+  const open = afs.filter(a => afsOpen(a.t)).length;
+  $('f-afschrift').textContent = '🏦 Afschrift' + (open ? ` (${open})` : '');
+}
+const AFS_BADGE = { 'controleren':'geen', 'bon ontbreekt':'prive', 'zonder bon ok':'contant', 'gekoppeld':'contant' };
+function toonAfschriften(){
+  if(!afs.length){ $('lijst').innerHTML = '<div class="leeg">Nog geen verwerkte afschriften. Sleep een afschrift (CSV of PDF) hierboven in de bak; de dagtaak verwerkt het de volgende ochtend.</div>'; return; }
+  let kop = '';
+  $('lijst').innerHTML = afs.map((a, n) => {
+    const t = a.t, g = afsGrootboek(t), open = afsOpen(t);
+    const sectie = open ? 'Wacht op jou' : 'Afgehandeld of alleen ter info';
+    const h = sectie !== kop ? (kop = sectie, `<div class="leeg" style="font-weight:700;color:var(--brand);padding-top:10px">${sectie}</div>`) : '';
+    const gb = g.code ? `<span class="badge gb${g.goed?'':' voorstel'}">${esc(g.code)}${g.goed?'':'?'}</span>` : '<span class="badge gb voorstel">?</span>';
+    // wat John al heeft gedaan gaat voor de status van de dagtaak (die werkt hem de volgende ochtend bij)
+    const label = t.status === 'controleren' && t.grootboekJohn ? 'nagekeken'
+      : t.status === 'bon ontbreekt' && t.bonJohn ? 'bon erbij' : t.status === 'bon ontbreekt' && t.geenBonJohn ? 'geen bon' : t.status;
+    const sub = `<span class="badge ${AFS_BADGE[label]||'contant'}">${esc(label)}</span>` + gb +
+      [ esc(datumNL(t.datum)), esc(t.notitieJohn || t.omschrijving || ''), t.bonJohn ? '📎 bon erbij' : '' ].filter(Boolean).join(' · ');
+    return h + `<div class="bon" data-n="${n}"><div class="tn">🏦</div><div class="tx"><div class="nm">${esc(t.tegenpartij)} · ${euro(t.bedrag)}</div>
+      <div class="sub">${sub}</div></div><div class="pen">✎</div></div>`;
+  }).join('');
+  $('lijst').querySelectorAll('.bon').forEach(el => el.onclick = () => bewerkAfschrift(afs[+el.dataset.n]));
+}
+function bewerkAfschrift(a){
+  const t = a.t, g = afsGrootboek(t), regel = regelVoor(t);
+  let eGb = g.code, eBon = null, eGeenBon = !!t.geenBonJohn;
+  $('sheet').innerHTML = `<h3>${esc(t.tegenpartij)} · ${euro(t.bedrag)}</h3>
+    <div class="hint" style="margin-top:2px">${esc(datumNL(t.datum))} · ${esc(t.type||'')} · ${esc(t.omschrijving||'')}</div>
+    ${t.opmerking ? `<div class="melding info" style="margin:10px 0 0;font-size:13px">${esc(t.opmerking)}</div>` : ''}
+    <label class="v" for="a-gb">Grootboek</label><select id="a-gb"></select>
+    <div class="gb-uitleg" id="a-gb-uitleg"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px"><input type="checkbox" id="a-altijd" ${regel?'checked':''} style="width:20px;height:20px">Altijd zo voor ${esc(t.tegenpartij)}</label>
+    <label class="v" for="a-notitie">Notitie</label><input type="text" id="a-notitie" value="${esc(t.notitieJohn||'')}" placeholder="bv. lunch met klant, parkeren Dordrecht" autocomplete="off">
+    ${t.status === 'gekoppeld' ? `<div class="hint">Gekoppeld aan: ${esc(t.gekoppeldAan)}</div>` : `
+    <label class="v">Bon of factuur</label>
+    <div class="twee"><button class="btn klein sec" id="a-bon">📎 Bon erbij</button><button class="btn klein sec" id="a-geenbon">Heb ik niet</button></div>
+    <input type="file" id="a-bon-in" accept="image/*,application/pdf" hidden>
+    <div class="hint" id="a-bon-tekst">${t.bonJohn ? 'Bon toegevoegd: ' + esc(t.bonJohn) : t.geenBonJohn ? 'Je hebt aangegeven dat er geen bon is.' : 'Komt de factuur nog per mail? Dan hoeft hier niets.'}</div>`}
+    <div class="knoppen"><button class="btn sec" id="a-annuleer">Annuleren</button><button class="btn" id="a-opslaan">Opslaan</button></div>
+    <div id="a-melding"></div>`;
+  $('a-gb').innerHTML = '<option value="">— nog kiezen —</option>' + GROOTBOEK.map(x=>`<option value="${x[0]}"${x[0]===eGb?' selected':''}>${x[0]} · ${esc(x[1])}</option>`).join('');
+  const uitleg = () => { $('a-gb-uitleg').textContent = t.grootboekJohn && eGb === t.grootboekJohn ? 'Jouw keuze.'
+    : regel && eGb === regel.grootboek ? 'Vaste regel voor deze tegenpartij.'
+    : t.grootboek && t.grootboek.code === eGb && t.grootboek.reden ? 'Voorstel: ' + t.grootboek.reden : ''; };
+  uitleg();
+  $('a-gb').onchange = e => { eGb = e.target.value; uitleg(); };
+  if(t.status !== 'gekoppeld'){
+    $('a-bon').onclick = () => $('a-bon-in').click();
+    $('a-bon-in').onchange = e => { eBon = e.target.files[0] || null; e.target.value = ''; eGeenBon = false;
+      $('a-bon-tekst').textContent = eBon ? 'Gaat mee bij Opslaan: ' + eBon.name : ''; };
+    $('a-geenbon').onclick = () => { eGeenBon = !eGeenBon; eBon = null;
+      $('a-bon-tekst').textContent = eGeenBon ? 'Geen bon: wordt geboekt zonder btw-aftrek.' : ''; };
+  }
+  $('scrim').hidden = false;
+  $('a-annuleer').onclick = sluit;
+  $('a-opslaan').onclick = async () => {
+    const fout = m => { $('a-melding').innerHTML = `<div class="melding err" style="margin:12px 0 0">${esc(m)}</div>`; };
+    const altijd = $('a-altijd').checked, notitie = $('a-notitie').value.trim();
+    if(altijd && !eGb) return fout('Kies eerst een grootboekrekening.');
+    if(!navigator.onLine) return fout('Geen verbinding. Probeer het zo nog eens.');
+    $('a-opslaan').disabled = true; $('a-opslaan').innerHTML = '<span class="spin"></span>';
+    try{
+      const nu = new Date().toISOString();
+      let bonNaam = '';
+      if(eBon){   // bon als gewone bon in de bak, met verwijzing naar deze afschrijving
+        const isPdf = eBon.type === 'application/pdf' || /\.pdf$/i.test(eBon.name);
+        const blob = isPdf ? eBon : await verklein(eBon), type = isPdf ? 'application/pdf' : (blob.type || 'image/jpeg');
+        const ext = isPdf ? 'pdf' : /png/.test(type) ? 'png' : 'jpg';
+        const meta = { versie:1, datum:t.datum, soort:'', project:'', notitie: schoon([t.tegenpartij, notitie].filter(Boolean).join(' - ')),
+          betaaldMet:'zakelijk', origineleNaam:eBon.name, toegevoegd:nu, afschrift:{ bestand:a.fileName, id:t.id } };
+        if(eGb) meta.grootboek = eGb;
+        const item = await graphJSON(padUrl(MAP + '/' + bestandsnaam(meta, ext, 0)) + '/content?@microsoft.graph.conflictBehavior=rename',
+          { method:'PUT', headers:{'Content-Type':type}, body:blob });
+        await schrijfNotitie(item.name, { ...meta, bestand:item.name });
+        bonNaam = item.name;
+      }
+      // afschrift vers inlezen (de dagtaak kan er intussen iets aan veranderd hebben) en alleen deze regel bijwerken
+      const doc = await graphJSON('me/drive/items/' + encodeURIComponent(a.fileId) + '/content');
+      const tt = (doc.transacties||[]).find(x => x.id === t.id);
+      if(!tt) throw new Error('Deze afschrijving staat niet meer in het afschrift.');
+      if(eGb) tt.grootboekJohn = eGb; else delete tt.grootboekJohn;
+      if(notitie) tt.notitieJohn = notitie; else delete tt.notitieJohn;
+      if(bonNaam) tt.bonJohn = bonNaam;
+      if(eGeenBon) tt.geenBonJohn = true; else delete tt.geenBonJohn;
+      tt.bijgewerktJohn = nu;
+      await graphJSON('me/drive/items/' + encodeURIComponent(a.fileId) + '/content',
+        { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(doc, null, 2) });
+      Object.assign(t, tt); if(!eGb) delete t.grootboekJohn; if(!notitie) delete t.notitieJohn; if(!eGeenBon) delete t.geenBonJohn;
+      // vaste regel voor deze tegenpartij bijhouden
+      if(altijd || regel){
+        const rr = await graph(padUrl(AFS + '/_tegenpartijen.json') + '/content');
+        let tp = { regels:[] }; try { if(rr.ok) tp = await rr.json(); } catch(e) {}
+        tp.regels = (tp.regels||[]).filter(r => !((r.iban && t.tegenrekening && r.iban.replace(/\s/g,'') === t.tegenrekening.replace(/\s/g,'')) || normNaam(r.tegenpartij) === normNaam(t.tegenpartij)));
+        if(altijd) tp.regels.push({ tegenpartij:t.tegenpartij, iban:t.tegenrekening||'', grootboek:eGb, omschrijving:gbNaam(eGb), bron:'John', op:nu });
+        await graphJSON(padUrl(AFS + '/_tegenpartijen.json') + '/content', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(tp, null, 2) });
+        tegenpartijen = tp;
+      }
+      sluit(); melding('ok', '✓ Afschrijving bijgewerkt.' + (bonNaam ? ' De bon staat in de bak.' : ''));
+      const open = afs.filter(x => afsOpen(x.t)).length;
+      $('f-afschrift').textContent = '🏦 Afschrift' + (open ? ` (${open})` : '');
+      if(bonNaam) laadLijst(); else toonLijst();
+    }catch(e){
+      $('a-opslaan').disabled = false; $('a-opslaan').textContent = 'Opslaan';
+      fout(e.message); if(e.login) toonInlog();
+    }
+  };
+}
 function toonLijst(){
+  if(filter === 'afschrift') return toonAfschriften();
   const zicht = bonnen.filter(b => filter==='alles' || zonderNotitie(b));
   if(!zicht.length){ $('lijst').innerHTML = `<div class="leeg">${filter==='geen' ? 'Alle bonnen hebben een notitie. 👍' : 'De bak is nog leeg.'}</div>`; return; }
   $('lijst').innerHTML = zicht.slice(0, 150).map(b=>{
