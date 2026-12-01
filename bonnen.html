@@ -460,12 +460,16 @@ async function laadLijst(){
     $('lijst').innerHTML = `<div class="leeg">Laden lukte niet: ${esc(e.message)}</div>`;
   }
 }
+// "Zonder notitie" = geen notitiebestand, of wel een bestand maar nog geen soort gekozen
+// (bv. een doorgestuurde factuur die de dagelijkse taak al heeft uitgelezen).
+const zonderNotitie = b => !b.heeftNotitie || !!(b.meta && !b.meta.soort);
 function toonLijst(){
-  const zicht = bonnen.filter(b => filter==='alles' || !b.heeftNotitie);
+  const zicht = bonnen.filter(b => filter==='alles' || zonderNotitie(b));
   if(!zicht.length){ $('lijst').innerHTML = `<div class="leeg">${filter==='geen' ? 'Alle bonnen hebben een notitie. 👍' : 'De bak is nog leeg.'}</div>`; return; }
   $('lijst').innerHTML = zicht.slice(0, 150).map(b=>{
-    const m = b.meta, s = m && soortVan(m.soort);
-    const sub = !b.heeftNotitie ? '<span class="badge geen">zonder notitie</span>Tik om aan te geven waarvoor'
+    const m = b.meta, s = m && soortVan(m.soort), u = m && m.uitgelezen;
+    const gelezen = u ? [ esc(u.leverancier||''), typeof u.totaal==='number' ? '€ ' + u.totaal.toFixed(2).replace('.', ',') : '' ].filter(Boolean).join(' · ') : '';
+    const sub = zonderNotitie(b) ? '<span class="badge geen">zonder notitie</span>' + (gelezen || 'Tik om aan te geven waarvoor')
       : m ? [ m.betaaldMet==='prive' ? '<span class="badge prive">privé betaald</span>' : m.betaaldMet==='contant' ? '<span class="badge contant">contant</span>' : '', esc(datumNL(m.datum)), s ? esc(s.l) : '', esc(m.project||''), esc(m.notitie||'') ].filter(Boolean).join(' · ')
       : '…';
     return `<div class="bon" data-id="${esc(b.id)}"><div class="tn">${b.thumb ? `<img src="${esc(b.thumb)}" alt="" loading="lazy">` : (b.pdf?'📄':'🧾')}</div>
