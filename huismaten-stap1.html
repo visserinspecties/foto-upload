@@ -2447,6 +2447,25 @@ function n2(x){ return (x==null || isNaN(x)) ? '?' : x.toFixed(2).replace('.', '
 function hk(g){ return String(g).replace('.', ',') + '°'; }
 
 // ---------- Automatische velden ----------
+// Een automatisch veld waar je op dat moment in typt, wordt NIET overschreven.
+// Anders vult de tool het veld meteen weer met de automatische waarde zodra je het
+// met backspace leegmaakt (vooral merkbaar op de iPad). Pas als je het veld verlaat
+// en het leeg is, komt de automatische waarde terug ("leeg = auto" blijft dus werken).
+// Zolang je erin staat en het leeg is, toont het vakje de automatische waarde grijs.
+function autoVeldVrij(el, auto){
+  if(!el || el !== document.activeElement) return true;
+  el.dataset.autoWacht = '1';
+  if(el.dataset.phOrig === undefined) el.dataset.phOrig = el.placeholder || '';
+  el.placeholder = (auto > 0) ? 'auto ' + Math.round(auto * 100) : el.dataset.phOrig;
+  return false;
+}
+document.addEventListener('focusout', e=>{
+  const el = e.target;
+  if(!(el instanceof HTMLInputElement) || !el.dataset.autoWacht) return;
+  delete el.dataset.autoWacht;
+  if(el.dataset.phOrig !== undefined){ el.placeholder = el.dataset.phOrig; delete el.dataset.phOrig; }
+  setTimeout(()=>{ if(typeof herbereken === 'function') herbereken(); }, 0);
+});
 function zetAutoWaarden(){
   // Gevelhoogte per bouwlaag = vrije hoogte + vloer erboven (tenzij zelf ingevuld)
   bouwlaagIds().forEach(id=>{
@@ -2454,12 +2473,12 @@ function zetAutoWaarden(){
     gevelhoogteVeldIds(id).forEach(veldId=>{
       if(handmatigeVelden.has(veldId)) return;
       const el = document.getElementById(veldId);
-      if(el) el.value = auto > 0 ? auto.toFixed(2) : '';
+      if(el && autoVeldVrij(el, auto)) el.value = auto > 0 ? auto.toFixed(2) : '';
     });
   });
   if(!gsHoogteTouched && huidigDaktype() !== 'asymmetrisch'){
     const som = calcCumulGeveHoogte(null);
-    gsHoogte.value = som > 0 ? som.toFixed(2) : '';
+    if(autoVeldVrij(gsHoogte, som)) gsHoogte.value = som > 0 ? som.toFixed(2) : '';
   }
   uitbouwen.forEach(u=>{
     if(u.hoogteTouched) return;
@@ -2468,7 +2487,7 @@ function zetAutoWaarden(){
     const lagen = parseInt(document.getElementById('ub-lagen-'+u.id)?.value) || 1;
     const gevel = document.getElementById('ub-gevel-'+u.id)?.value || 'VG';
     const h = autoHoogteUitbouw(lagen, gevel);
-    el.value = h > 0 ? h.toFixed(2) : '';
+    if(autoVeldVrij(el, h)) el.value = h > 0 ? h.toFixed(2) : '';
   });
   dakkapellen.forEach(dk=>{
     if(dk.diepteTouched) return;
@@ -2476,7 +2495,7 @@ function zetAutoWaarden(){
     const h = veldGetal('dk-hoogte-'+dk.id);
     const vlak = document.getElementById('dk-dakvlak-'+dk.id)?.value || 'A';
     const t = Math.tan(deg2rad(dakvlakHellingGraden(vlak)));
-    if(el && !isNaN(h) && h > 0 && t > 0) el.value = (h / t).toFixed(2);
+    if(el && !isNaN(h) && h > 0 && t > 0 && autoVeldVrij(el, h / t)) el.value = (h / t).toFixed(2);
   });
 }
 
