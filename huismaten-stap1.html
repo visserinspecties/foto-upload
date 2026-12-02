@@ -5370,9 +5370,10 @@ if(btnToevoegenRaamDeur) btnToevoegenRaamDeur.addEventListener('click', ()=>{
   voegRaamDeurToe(ramenDeuren[ramenDeuren.length-1]);
   const nieuw = ramenDeuren[ramenDeuren.length-1];
   if(!nieuw) return;
-  // Direct verder typen: breedte actief en geselecteerd (kopie van vorige overschrijf je zo meteen)
+  // Direct verder typen: breedte actief. Bewust GEEN select(): het vakje is toch leeg, en op de
+  // iPad raakt het toetsenbord daardoor soms in de war (eerste cijfer niet weg te krijgen met backspace).
   const br = document.getElementById('rd-breedte-'+nieuw.id);
-  if(br){ try{ br.focus({preventScroll:true}); br.select(); }catch(e){} }
+  if(br){ try{ br.focus({preventScroll:true}); }catch(e){} }
   rdScrollNaar(document.getElementById('rd-blok-'+nieuw.id), true);
 });
 document.getElementById('btn-rd-alles-open')?.addEventListener('click', ()=>rdKlapAlles(true));
