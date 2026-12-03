@@ -420,6 +420,7 @@
     </div>
   </div>
 
+  <div id="gs-maten-check"></div>
   <div id="gs-zijvragen"></div>
 
   <div style="font-weight:600;margin:18px 0 4px;">Uitbouwen</div>
@@ -3170,9 +3171,40 @@ function berekenSchil(dak, schild, mans, woon){
 }
 
 
+// Beukmaat en diepte op het tabblad Gevel nemen de maten van de begane grond over,
+// tenzij ze met de hand zijn ingevuld. Dak, zolder, zijgevels en BG-vloer rekenen met
+// die Gevel-maten, de plattegronden met de bouwlagen. Wijken ze af, dan zeggen we dat.
+function controleerHoofdmaten(){
+  const vak = document.getElementById('gs-maten-check');
+  const paren = [
+    {gs:'gs-diepte', vloer:'vloer-breedte', naam:'Diepte', wat:'dak, zolder, zijgevels en BG-vloer'},
+    {gs:'gs-beukmaat', vloer:'vloer-lengte', naam:'Beukmaat', wat:'voor- en achtergevel, dak en BG-vloer'}
+  ];
+  const html = [];
+  paren.forEach(p=>{
+    const g = veldGetal(p.gs), v = veldGetal(p.vloer);
+    if(isNaN(g) || isNaN(v) || Math.abs(g - v) < 0.005) return;
+    melding(`${p.naam} op het tabblad Gevel (${g.toFixed(2)} m) wijkt af van de begane grond (${v.toFixed(2)} m). ${p.wat.charAt(0).toUpperCase() + p.wat.slice(1)} rekenen met ${g.toFixed(2)} m, de plattegrond met ${v.toFixed(2)} m.`);
+    html.push(`<div style="margin:6px 0;padding:8px 10px;background:#fbf1e6;border-left:3px solid #a8472e;border-radius:4px;font-size:0.82rem;color:#7a3522;">
+      ⚠ ${p.naam} hier is <b>${g.toFixed(2)} m</b>, de begane grond is <b>${v.toFixed(2)} m</b>. ${p.wat.charAt(0).toUpperCase() + p.wat.slice(1)} rekenen nu met ${g.toFixed(2)} m.
+      <button type="button" class="btn-secondary" data-hoofdmaat="${p.gs}" data-van="${p.vloer}" style="margin-left:6px;padding:3px 8px;font-size:0.8rem;">Gebruik ${v.toFixed(2)} m</button></div>`);
+  });
+  if(vak) vak.innerHTML = html.join('');
+}
+document.addEventListener('click', e=>{
+  const knop = e.target && e.target.closest && e.target.closest('button[data-hoofdmaat]');
+  if(!knop) return;
+  const doel = document.getElementById(knop.dataset.hoofdmaat), bron = document.getElementById(knop.dataset.van);
+  if(!doel || !bron) return;
+  doel.value = bron.value;
+  if(knop.dataset.hoofdmaat === 'gs-diepte') gsDiepteTouched = false; else gsBeukmaatTouched = false;
+  renderResultaten();
+});
+
 function berekenAlles(){
   rekenMeldingen = [];
   zetAutoWaarden();
+  controleerHoofdmaten();
   ihSyncLaagOpties();
   const dak = berekenDakprofiel();
   const schild = berekenSchilddakData();
