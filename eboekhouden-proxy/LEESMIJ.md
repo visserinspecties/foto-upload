@@ -22,10 +22,14 @@ Beveiliging:
    - **Deploy**
 5. Kopieer het adres van de worker (iets als `https://eboekhouden.<jouwnaam>.workers.dev`).
 
-## Testen
+## Gebruik
 
-Open https://visserinspecties.github.io/foto-upload/eboekhouden-test.html, plak het adres en klik op **Test**.
-Je moet in het dashboard ingelogd zijn.
+De **Betaalcheck facturen** (dashboard › Financiële zaken) gebruikt deze server: knop *Ophalen uit e-Boekhouden*.
+Je moet in het dashboard ingelogd zijn. Het adres van de worker staat als standaard in de tool
+(`https://eboekhouden.falling-brook-4828.workers.dev`).
+
+Snelle controle zonder tool: open het worker-adres in de browser. Je krijgt dan `Niet ingelogd bij het dashboard`
+— dat is goed: zonder inlog geeft hij niets prijs.
 
 ## Token intrekken of vervangen
 

@@ -69,6 +69,11 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 td.d{white-space:nowrap}
 tr.cat-fix td{background:var(--c-fix)}tr.cat-check td{background:var(--c-check)}tr.cat-open td{background:var(--c-open)}tr.cat-notdue td{background:var(--c-notdue)}
 .btn{border:0;border-radius:12px;min-height:42px;padding:0 16px;font-weight:700;font-size:14px;cursor:pointer;background:var(--brand);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-family:inherit}
+.ebblok{background:var(--lila-soft);border-radius:12px;padding:12px;margin-bottom:10px}
+.ebrij{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.ebrij select{min-height:42px;font-family:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:10px;padding:0 8px;background:var(--card)}
+.ofzo{font-size:12px;color:var(--muted);margin:4px 0 8px}
+.btn:disabled{opacity:.55;cursor:default}
 .btn.sec{background:var(--lila-soft);color:var(--brand)}
 .btn.klein{min-height:30px;font-size:12px;padding:0 10px;border-radius:8px}
 .knoprij{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -124,6 +129,14 @@ td a{color:var(--brand)}
 <main>
   <details class="uitleg" id="uitleg">
     <summary>Hoe werkt het?</summary>
+    <p><b>Snelste weg: e-Boekhouden.</b> Klik in vak 1 op <i>Ophalen uit e-Boekhouden</i> (je moet in het dashboard ingelogd zijn). EP-Sys-facturen en Knab-betalingen komen daar al binnen, dus die CSV's zijn dan niet nodig. De eerste keer duurt het even (details per factuur); daarna onthoudt de tool ze. Gegevens lopen via je eigen e-Boekhouden-server (Cloudflare, alleen lezen).</p>
+    <ul>
+      <li><i>Boekhouding rechtzetten</i>: betaald of gecrediteerd, maar in e-Boekhouden nog open → daar afletteren.</li>
+      <li><i>Lang open</i>: meer dan 4 maanden over tijd. Eerst in Knab nakijken (koppelingsprobleem 2025) voordat je herinnert.</li>
+      <li><i>Geld ontvangen zonder factuurkoppeling</i>: losse ontvangsten in e-Boekhouden; koppel of negeer ze.</li>
+      <li>Mollie-CSV mag erbij (vult Mollie-betalingen aan die e-Boekhouden nog niet heeft). Relaties-CSV alleen nodig als telefoon/e-mail in e-Boekhouden ontbreken.</li>
+    </ul>
+    <p><b>Terugval zonder e-Boekhouden:</b></p>
     <ol>
       <li><b>Exports ophalen</b> (alle drie als CSV):
         <ul>
@@ -155,7 +168,16 @@ td a{color:var(--brand)}
   </details>
 
   <div class="card">
-    <h2><span class="stap">1</span>Bestanden</h2>
+    <h2><span class="stap">1</span>Gegevens</h2>
+    <div class="ebblok">
+      <div><b>e-Boekhouden</b> <small>— EP-Sys-facturen en Knab komen daar al binnen; dit vervangt die twee CSV's</small></div>
+      <div class="ebrij">
+        <select id="eb-periode"><option value="jaar">Facturen van dit jaar</option><option value="2025">Vanaf 2025</option><option value="alles">Alles</option></select>
+        <button class="btn" id="b-eb">⟳ Ophalen uit e-Boekhouden</button>
+      </div>
+      <div class="hint" id="eb-status"></div>
+    </div>
+    <div class="ofzo">of, als terugval: CSV-bestanden slepen (Mollie en relaties blijven ook naast e-Boekhouden bruikbaar)</div>
     <div class="drop" id="drop">Sleep hier de CSV's van EP-Sys (facturen en relaties), Mollie en Knab<br><small>of klik om ze te kiezen</small></div>
     <input type="file" id="bestanden" accept=".csv,text/csv" multiple hidden>
     <div class="bronnen" id="bronnen"></div>
@@ -314,7 +336,7 @@ function leesKnab(tekst) {
 const bankSleutel = b => b.ref || `${+b.dt}|${b.bedrag}|${b.naam}`;
 
 /* Hoofdberekening.  bestanden = [{naam, tekst}], keuzes = {koppel:{sleutel:nr}, negeer:{sleutel:1}, negeerAfzender:{naam:1}} */
-function analyseer(bestanden, keuzes, vandaag) {
+function analyseer(bestanden, keuzes, vandaag, eb) {
   keuzes = keuzes || {}; const koppel = keuzes.koppel || {}, negeer = keuzes.negeer || {}, negeerAfz = keuzes.negeerAfzender || {};
   vandaag = vandaag || new Date();
   let facturen = [], epsysBestand = null, relaties = []; const mol = new Map(), bank = new Map(); const bron = { epsys: null, mollie: [], knab: [], relaties: null };
@@ -326,8 +348,17 @@ function analyseer(bestanden, keuzes, vandaag) {
     else if (s === 'knab') { const rr = leesKnab(b.tekst); rr.forEach(r => bank.set(bankSleutel(r), r)); bron.knab.push({ naam: b.naam, n: rr.length, van: rr.reduce((a, r) => !a || r.dt < a ? r.dt : a, null), tot: rr.reduce((a, r) => !a || r.dt > a ? r.dt : a, null) }); }
   }
   bron.epsys = epsysBestand ? { naam: epsysBestand, n: facturen.length } : null;
+  // e-Boekhouden: facturen en (gekoppelde) betalingen komen daaruit; Knab-CSV is dan overbodig (zit al in e-Boekhouden)
+  const epStatus = {}; facturen.forEach(f => epStatus[f.nr] = f.status);
+  const ebD = x => x ? new Date(x + 'T12:00:00') : null;
+  if (eb) {
+    facturen = eb.facturen.map(f => ({ ...f, fdat: ebD(f.fdat), verv: ebD(f.verv), betaald: null, epStatus: epStatus[f.nr] || '' }));
+    bank.clear(); bron.knab = [];
+    bron.eb = { n: facturen.length, opgehaald: eb.opgehaald, periode: eb.periode, open: Object.keys(eb.open).length };
+  }
   const nrs = new Set(facturen.map(f => f.nr));
   const perNr = {}; const add = (nr, p) => (perNr[nr] = perNr[nr] || []).push(p);
+  const ebBetaald = new Set(eb ? eb.betalingen.map(p => p.nr) : []);
 
   // Mollie-betalingen (en eventuele terugbetalingen) op factuurnummer
   const molMaanden = new Set(); const molLos = [];
@@ -335,7 +366,7 @@ function analyseer(bestanden, keuzes, vandaag) {
     molMaanden.add(r.dt.getFullYear() * 12 + r.dt.getMonth());
     if (['overboeking', 'factuur'].includes(r.type) || /balance reserve/.test(r.type)) continue;
     const nr = vindNummers(r.oms).find(n => nrs.has(n)) || (nrs.has(r.oms) ? r.oms : null);
-    if (nr) add(nr, { via: 'Mollie', dt: r.dt, bedrag: r.bedrag, naam: r.naam });
+    if (nr) { if (!ebBetaald.has(nr)) add(nr, { via: 'Mollie', dt: r.dt, bedrag: r.bedrag, naam: r.naam }); }
     else molLos.push(r);
   }
   // Knab-bijschrijvingen
@@ -348,6 +379,18 @@ function analyseer(bestanden, keuzes, vandaag) {
     if (nr && nrs.has(nr)) { add(nr, { via: 'Bank', dt: b.dt, bedrag: b.bedrag, naam: b.naam, handmatig: !!koppel[s] }); continue; }
     if (negeer[s] || negeerAfz[b.naam]) continue;
     bankLos.push({ ...b, sleutel: s, verwijst: gevonden[0] || null });
+  }
+  if (eb) {
+    // betalingen die e-Boekhouden al aan een factuur heeft gekoppeld
+    for (const p of eb.betalingen) if (nrs.has(p.nr)) add(p.nr, { via: p.via, dt: ebD(p.dt), bedrag: p.bedrag, naam: p.naam || '' });
+    // "Geld ontvangen" zonder factuurkoppeling (o.a. via Mollie) → zelfde koppel/negeer-blok als Knab
+    for (const b0 of eb.los) {
+      const b = { ...b0, dt: ebD(b0.dt), cd: 'Bijschrijvingen' }; const s = bankSleutel(b);
+      const gevonden = vindNummers(b.oms); const nr = koppel[s] || gevonden.find(n => nrs.has(n));
+      if (nr && nrs.has(nr)) { add(nr, { via: 'Los ontvangen (e-Boekhouden)', dt: b.dt, bedrag: b.bedrag, naam: b.naam, handmatig: !!koppel[s], los: true }); continue; }
+      if (negeer[s] || negeerAfz[b.naam]) continue;
+      bankLos.push({ ...b, sleutel: s, verwijst: gevonden[0] || null });
+    }
   }
 
   // creditnota's: negatieve factuur ↔ positieve factuur, zelfde klant en bedrag
@@ -369,7 +412,20 @@ function analyseer(bestanden, keuzes, vandaag) {
     const isBetaald = f.status === 'Betaald';
     const dagen = f.verv ? Math.floor((vandaag - f.verv) / 864e5) : 0;
     let cat, concl;
-    if (f.bedrag < 0 && gecrediteerd[f.nr]) { cat = 'ok'; concl = `Creditnota op ${gecrediteerd[f.nr]}`; }
+    const gc = gecrediteerd[f.nr], o = eb ? eb.open[f.nr] : null;
+    if (eb) {
+      const viaT = [...new Set(pays.map(p => p.via))].join(' + ');
+      if (gc && o && eb.open[gc]) { cat = 'fix'; concl = (f.bedrag < 0 ? `Creditnota op ${gc}` : `Gecrediteerd met ${gc}`) + ', maar beide nog open in e-Boekhouden → tegen elkaar wegboeken'; }
+      else if (gc) { cat = 'ok'; concl = f.bedrag < 0 ? `Creditnota op ${gc}` : `Gecrediteerd met ${gc}`; }
+      else if (!o) { cat = 'ok'; concl = pays.length ? 'Betaald' : 'Betaald volgens e-Boekhouden'; }
+      else if (pays.length && Math.abs(got - f.bedrag) < 0.005) { cat = 'fix'; concl = `Betaald (${viaT}), maar in e-Boekhouden nog open → betaling aan de factuur koppelen`; }
+      else if (pays.length || o.paid > 0.005) { cat = 'check'; concl = `Deels betaald: ${eur(pays.length ? got : o.paid)} van ${eur(f.bedrag)} → nagaan`; }
+      else if (f.bedrag < 0) { cat = 'check'; concl = 'Creditnota staat open in e-Boekhouden zonder bijbehorende open factuur → nagaan'; }
+      else if (f.bedrag < 1) { cat = 'ok'; concl = 'Geen betaling verwacht (≤ € 1)'; }
+      else if (f.verv && dagen > 0) { cat = 'open'; concl = dagen > 120 ? `Al ${dagen} dagen over tijd en nog open in e-Boekhouden → eerst in Knab nakijken` : `Open, ${dagen} dagen over de vervaldatum → herinneren`; }
+      else { cat = 'notdue'; concl = 'Open, nog niet vervallen'; }
+    }
+    else if (f.bedrag < 0 && gecrediteerd[f.nr]) { cat = 'ok'; concl = `Creditnota op ${gecrediteerd[f.nr]}`; }
     else if (gecrediteerd[f.nr]) { cat = 'ok'; concl = `Gecrediteerd met ${gecrediteerd[f.nr]}`; }
     else if (f.bedrag < 1 && !pays.length) { cat = 'ok'; concl = 'Geen betaling verwacht (≤ € 1)'; }
     else if (pays.length && Math.abs(got - f.bedrag) < 0.005) {
@@ -385,7 +441,7 @@ function analyseer(bestanden, keuzes, vandaag) {
     let rel = relPerId.get(String(f.klantId).trim());
     if (rel && !naamPast(f.klant, rel)) rel = null;
     if (!rel) rel = relPerNaam.get(normNaam(f.persoon)) || relPerNaam.get(normNaam(f.bedrijf)) || null;
-    return { ...f, mail: rel ? rel.mail : '', tel: rel ? rel.tel : '', pays, got: pays.length ? got : null, via: viaSet.join(' + '), bdat: pays.length ? pays.map(p => p.dt).sort((a, b) => a - b)[0] : null, cat, concl, dagen };
+    return { ...f, mail: rel && rel.mail ? rel.mail : (f.mail || ''), tel: rel && rel.tel ? rel.tel : (f.tel || ''), oud: !!(eb && cat === 'open' && dagen > 120), pays, got: pays.length ? got : null, via: viaSet.join(' + '), bdat: pays.length ? pays.map(p => p.dt).sort((a, b) => a - b)[0] : null, cat, concl, dagen };
   });
 
   // voorstellen voor losse bankbetalingen: precies één open factuur met hetzelfde bedrag
@@ -397,7 +453,12 @@ function analyseer(bestanden, keuzes, vandaag) {
     b.voorstel = (opNaam.length === 1 ? opNaam[0] : kand.length === 1 ? kand[0] : null)?.nr || null;
     b.kandidaten = kand.map(r => r.nr);
   }
-  return { rijen, bankLos, molLos, bron, molMaanden: [...molMaanden] };
+  // e-Boekhouden: open factuur waarvoor een losse ontvangst als voorstel klaarstaat → niet herinneren, eerst koppelen
+  if (eb) for (const b of bankLos) {
+    const r = b.voorstel && rijen.find(x => x.nr === b.voorstel);
+    if (r && ['open', 'notdue'].includes(r.cat)) { r.cat = 'check'; r.oud = false; r.concl = `Mogelijk al betaald: losse ontvangst ${b.naam} ${eur(b.bedrag)} op ${b.dt.toLocaleDateString('nl-NL')} → koppelen (zie onder)`; }
+  }
+  return { rijen, bankLos, molLos, bron, molMaanden: [...molMaanden], eb: !!eb };
 }
 function eur(x) { return '€ ' + (x ?? 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 // ==/LOGIC==
@@ -415,6 +476,7 @@ const CAT = {
   open:   { l: 'Open en vervallen', c: 'c-open' },
   notdue: { l: 'Open, nog niet vervallen', c: 'c-notdue' }
 };
+const catL = c => (laatste && laatste.eb && c === 'fix') ? 'Betaald of gecrediteerd – e-Boekhouden rechtzetten' : CAT[c].l;
 let filterCat = null, sorteer = { k: 'nr', r: -1 }, laatste = null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -434,7 +496,7 @@ async function voegToe(files) {
 }
 
 function teken() {
-  const a = laatste = analyseer(st.bestanden, st.keuzes, new Date());
+  const a = laatste = analyseer(st.bestanden, st.keuzes, new Date(), st.eb || null);
   $('peil').textContent = 'Peildatum ' + dstr(new Date());
   // bronnen
   const k = a.bron.knab, m = a.bron.mollie.slice().sort((x, y) => x.maand - y.maand);
@@ -447,19 +509,23 @@ function teken() {
   const mnaam = x => MAANDEN[x % 12] + (x === new Date().getFullYear() * 12 + new Date().getMonth() ? ' (lopend)' : '');
   const knabVan = k.length ? k.reduce((x, b) => !x || b.van < x ? b.van : x, null) : null;
   const knabTot = k.length ? k.reduce((x, b) => !x || b.tot > x ? b.tot : x, null) : null;
-  $('bronnen').innerHTML = `
-    <div class="bron ${a.bron.epsys ? '' : 'leeg'}"><b>EP-Sys</b>${a.bron.epsys ? `<span class="ok">✓</span> ${a.bron.epsys.n} facturen<br><small>${esc(a.bron.epsys.naam)}</small>` : '<span class="warn">nog niet geladen</span>'}</div>
+  const ebB = a.bron.eb;
+  $('bronnen').innerHTML = (ebB ? `
+    <div class="bron"><b>e-Boekhouden</b><span class="ok">✓</span> ${ebB.n} facturen, ${ebB.open} open<br><small>opgehaald ${new Date(ebB.opgehaald).toLocaleString('nl-NL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · <a href="#" id="b-ebweg">vergeten</a></small></div>` : '') + `
+    <div class="bron ${a.bron.epsys || ebB ? '' : 'leeg'}"><b>EP-Sys</b>${a.bron.epsys ? `<span class="ok">✓</span> ${a.bron.epsys.n} facturen<br><small>${esc(a.bron.epsys.naam)}${ebB ? ' · alleen voor status Herinnerd' : ''}</small>` : ebB ? '<small>niet nodig: zit in e-Boekhouden</small>' : '<span class="warn">nog niet geladen</span>'}</div>
     <div class="bron ${m.length ? '' : 'leeg'}"><b>Mollie</b>${m.length ? `<span class="ok">✓</span> ${m.length} maand${m.length > 1 ? 'en' : ''}<br><small>${m.map(x => mstr(x.maand)).join(', ')}</small>${ontbreekt.length ? `<br><small class="warn">Ontbreekt: ${ontbreekt.map(mnaam).join(', ')} — daarvoor telt de betaaldatum uit EP-Sys</small>` : ''}` : '<span class="warn">nog niet geladen</span>'}</div>
-    <div class="bron ${k.length ? '' : 'leeg'}"><b>Knab</b>${k.length ? `<span class="ok">✓</span> ${dstr(knabVan)} t/m ${dstr(knabTot)}` : '<span class="warn">nog niet geladen</span>'}</div>
-    <div class="bron ${a.bron.relaties ? '' : 'leeg'}"><b>Relaties <small>(telefoon/e-mail)</small></b>${a.bron.relaties ? `<span class="ok">✓</span> ${a.bron.relaties.n} relaties<br><small>${esc(a.bron.relaties.naam)} · ${a.rijen.filter(r => r.mail || r.tel).length} facturen gekoppeld</small>` : '<span class="warn">niet geladen</span><br><small>EP-Sys › Relaties › Resultaat exporteren</small>'}</div>`;
-  if (!a.bron.epsys) { $('resultaat').hidden = true; return; }
+    <div class="bron ${k.length || ebB ? '' : 'leeg'}"><b>Knab</b>${ebB ? '<small>niet nodig: zit in e-Boekhouden</small>' : k.length ? `<span class="ok">✓</span> ${dstr(knabVan)} t/m ${dstr(knabTot)}` : '<span class="warn">nog niet geladen</span>'}</div>
+    <div class="bron ${a.bron.relaties ? '' : 'leeg'}"><b>Relaties <small>(telefoon/e-mail)</small></b>${a.bron.relaties ? `<span class="ok">✓</span> ${a.bron.relaties.n} relaties<br><small>${esc(a.bron.relaties.naam)} · ${a.rijen.filter(r => r.mail || r.tel).length} facturen gekoppeld</small>` : ebB ? '<small>optioneel: telefoon/e-mail komt uit e-Boekhouden</small>' : '<span class="warn">niet geladen</span><br><small>EP-Sys › Relaties › Resultaat exporteren</small>'}</div>`;
+  const bw = $('b-ebweg'); if (bw) bw.onclick = e => { e.preventDefault(); if (confirm('Opgehaalde e-Boekhouden-gegevens vergeten? (Je keuzes blijven staan.)')) { delete st.eb; bewaar(); teken(); } };
+  const thS = document.querySelector('th[data-s="status"]'); if (thS) thS.textContent = a.eb ? 'e-Boekhouden' : 'EP-Sys';
+  if (!a.bron.epsys && !a.bron.eb) { $('resultaat').hidden = true; return; }
   $('resultaat').hidden = false;
-  if (!st.bestanden.length) $('uitleg').open = true;
+  if (!st.bestanden.length && !st.eb) $('uitleg').open = true;
 
   // tegels
   const per = c => a.rijen.filter(r => r.cat === c);
   $('tegels').innerHTML = Object.entries(CAT).map(([c, v]) => {
-    const rr = per(c); return `<div class="tegel ${v.c} ${filterCat === c ? 'on' : ''}" data-c="${c}"><div class="n">${rr.length}</div><div class="b">${eur(rr.reduce((s, r) => s + r.bedrag, 0))}</div><div class="l">${v.l}</div></div>`;
+    const rr = per(c); return `<div class="tegel ${v.c} ${filterCat === c ? 'on' : ''}" data-c="${c}"><div class="n">${rr.length}</div><div class="b">${eur(rr.reduce((s, r) => s + r.bedrag, 0))}</div><div class="l">${catL(c)}</div></div>`;
   }).join('');
   const nog = [...per('check'), ...per('open'), ...per('notdue')].reduce((s, r) => s + r.bedrag, 0);
   document.querySelectorAll('.tegel').forEach(t => t.onclick = () => { filterCat = filterCat === t.dataset.c ? null : t.dataset.c; teken(); });
@@ -474,23 +540,30 @@ function teken() {
   const openRR = per('open').sort((x, y) => y.dagen - x.dagen);
   st.keuzes.herinnerd = st.keuzes.herinnerd || {};
   // al herinnerd = EP-Sys zegt Herinnerd, of zelf herinnerd meer dan 14 dagen geleden (binnen 14 dagen blijft hij in zijn groep staan)
-  const alHerinnerd = r => r.status === 'Herinnerd' || (st.keuzes.herinnerd[r.nr] && (new Date() - new Date(st.keuzes.herinnerd[r.nr])) / 864e5 > 14);
+  const alHerinnerd = r => r.status === 'Herinnerd' || r.epStatus === 'Herinnerd' || (st.keuzes.herinnerd[r.nr] && (new Date() - new Date(st.keuzes.herinnerd[r.nr])) / 864e5 > 14);
   const groepen = [
-    { id: 'zet', titel: 'In EP-Sys op Betaald zetten', kleur: 'c-fix',
+    a.eb ? { id: 'zet', titel: 'Boekhouding rechtzetten (e-Boekhouden)', kleur: 'c-fix',
+      uitleg: 'Het geld is binnen, of er hoort een creditnota bij, maar in e-Boekhouden staat de factuur nog open. Koppel in e-Boekhouden de betaling aan de factuur, of boek creditnota en factuur tegen elkaar weg. Hier géén herinnering voor sturen.',
+      items: per('fix'), extra: r => r.pays.length ? `${esc(r.via)}, ${dstr(r.bdat)}` : esc(r.concl.replace(/ →.*/, '')) }
+    : { id: 'zet', titel: 'In EP-Sys op Betaald zetten', kleur: 'c-fix',
       uitleg: 'Het geld is binnen, maar EP-Sys staat nog op Verlopen of Verstuurd. Zet ze op Betaald, anders gaan er onterecht herinneringen uit.',
       items: per('fix'), extra: r => `${esc(r.via)}, ${dstr(r.bdat)}` },
     { id: 'check', titel: 'Controleren', kleur: 'c-check',
-      uitleg: 'EP-Sys zegt Betaald zonder dat er geld te vinden is, of het ontvangen bedrag wijkt af. Contant? Andere rekening? Per ongeluk op Betaald gezet?',
+      uitleg: a.eb ? 'Deels betaald, een creditnota zonder bijbehorende factuur, of mogelijk al betaald via een losse ontvangst (zie onderaan). Nakijken vóór je herinnert.'
+        : 'EP-Sys zegt Betaald zonder dat er geld te vinden is, of het ontvangen bedrag wijkt af. Contant? Andere rekening? Per ongeluk op Betaald gezet?',
       items: per('check'), extra: r => esc(r.concl.replace(/ →.*/, '')) },
     { id: 'mollie', titel: 'Eerst in Mollie nakijken', kleur: 'c-open',
       uitleg: 'Recente facturen die open staan, terwijl de Mollie-export van de maand daarna nog ontbreekt. Misschien al via Mollie betaald (EP-Sys loopt soms achter): kijk in Mollie › Betalingen voordat je herinnert.',
-      items: openRR.filter(mollieOntbreekt), extra: r => `${r.dagen} dagen te laat`, herinner: true },
+      items: openRR.filter(r => !r.oud && mollieOntbreekt(r)), extra: r => `${r.dagen} dagen te laat`, herinner: true },
+    { id: 'oud', titel: 'Lang open (meer dan 4 maanden over tijd): eerst in Knab nakijken', kleur: 'c-check',
+      uitleg: 'Staan in e-Boekhouden nog open. Door het koppelingsprobleem tussen Knab en e-Boekhouden (2025) kan de betaling wél binnen zijn maar niet aan de factuur gekoppeld. Zoek in Knab op factuurnummer of naam. Gevonden → in e-Boekhouden afletteren. Niet gevonden → pas dan herinneren (✉ in de tabel onderaan).',
+      items: openRR.filter(r => r.oud), extra: r => `${dstr(r.fdat)} · ${r.dagen} dagen` },
     { id: 'aanmaning', titel: 'Aanmanen (al herinnerd of meer dan 60 dagen te laat)', kleur: 'c-open',
       uitleg: 'Al een herinnering gehad of lang over tijd: tweede herinnering of aanmaning, eventueel bellen.',
-      items: openRR.filter(r => !mollieOntbreekt(r) && (alHerinnerd(r) || r.dagen > 60)), extra: r => `${r.dagen} dagen te laat${r.status === 'Herinnerd' ? ' · al herinnerd' : ''}`, herinner: true },
+      items: openRR.filter(r => !r.oud && !mollieOntbreekt(r) && (alHerinnerd(r) || r.dagen > 60)), extra: r => `${r.dagen} dagen te laat${r.status === 'Herinnerd' ? ' · al herinnerd' : ''}`, herinner: true },
     { id: 'herinner', titel: 'Eerste herinnering sturen', kleur: 'c-open',
       uitleg: 'Over de vervaldatum, nog geen herinnering gehad.',
-      items: openRR.filter(r => !mollieOntbreekt(r) && !alHerinnerd(r) && r.dagen <= 60), extra: r => `${r.dagen} dagen te laat`, herinner: true },
+      items: openRR.filter(r => !r.oud && !mollieOntbreekt(r) && !alHerinnerd(r) && r.dagen <= 60), extra: r => `${r.dagen} dagen te laat`, herinner: true },
   ];
   const kortNaam = k => { k = k.replace(/\s*\(.*\)\s*$/, ''); return k.length > 24 ? k.slice(0, 23) + '…' : k; };
   const isGedaan = (g, r) => !!gedaan[g.id + ':' + r.nr];
@@ -499,7 +572,7 @@ function teken() {
   // samenvatting: acties in het kort
   const kortRegels = groepen.filter(g => g.open.length).map(g =>
     `<a class="kort ${g.kleur}" href="#g-${g.id}"><span class="kn">${g.open.length}</span><span class="kt"><b>${g.titel}</b> · ${eur(g.open.reduce((s, r) => s + r.bedrag, 0))}<br><small>${g.open.map(r => `${esc(r.nr.slice(-4))} ${esc(kortNaam(r.klant))}`).join(', ')}</small></span></a>`);
-  if (a.bankLos.length) kortRegels.push(`<a class="kort c-notdue" href="#g-los"><span class="kn">${a.bankLos.length}</span><span class="kt"><b>Ontvangsten op Knab koppelen of negeren</b><br><small>${a.bankLos.slice(0, 6).map(b => esc(b.naam)).join(', ')}${a.bankLos.length > 6 ? ', …' : ''}</small></span></a>`);
+  if (a.bankLos.length) kortRegels.push(`<a class="kort c-notdue" href="#g-los"><span class="kn">${a.bankLos.length}</span><span class="kt"><b>${a.eb ? 'Losse ontvangsten in e-Boekhouden koppelen of negeren' : 'Ontvangsten op Knab koppelen of negeren'}</b><br><small>${a.bankLos.slice(0, 6).map(b => esc(b.naam)).join(', ')}${a.bankLos.length > 6 ? ', …' : ''}</small></span></a>`);
   $('nog').innerHTML = `<div class="nogbedrag">Nog te ontvangen (open + te controleren): <b>${eur(nog)}</b></div>` +
     `<h3 class="kortkop">Acties in het kort</h3>` + (kortRegels.length ? kortRegels.join('') : '<div class="leeg-ok">✓ Niets te doen.</div>');
 
@@ -514,7 +587,7 @@ function teken() {
   const opties = nr => a.rijen.filter(r => !r.pays.length && r.cat !== 'ok').sort((x, y) => x.nr < y.nr ? 1 : -1)
     .map(r => `<option value="${esc(r.nr)}" ${r.nr === nr ? 'selected' : ''}>${esc(r.nr)} · ${esc(r.klant).slice(0, 34)} · ${eur(r.bedrag)}</option>`).join('');
   const los = a.bankLos.sort((x, y) => y.dt - x.dt).map(b => `<div class="regel"><span class="nr">${dstr(b.dt)}</span><span class="k">${esc(b.naam)}<br><small style="color:var(--muted)">${esc(b.oms).slice(0, 90)}</small></span><span class="bd">${eur(b.bedrag)}</span>
-      <span class="x2">${b.verwijst ? `verwijst naar ${esc(b.verwijst)} (niet in EP-Sys-export)` : b.voorstel ? `voorstel: ${esc(b.voorstel)}` : 'geen factuurnummer'}</span>
+      <span class="x2">${b.verwijst ? `verwijst naar ${esc(b.verwijst)} (niet in ${a.eb ? 'opgehaalde periode' : 'EP-Sys-export'})` : b.voorstel ? `voorstel: ${esc(b.voorstel)}` : 'geen factuurnummer'}</span>
       <div class="knoppen">
         <select data-s="${esc(b.sleutel)}"><option value="">Koppel aan factuur…</option>${opties(b.voorstel)}</select>
         ${b.voorstel ? `<button class="btn klein" data-koppel="${esc(b.sleutel)}" data-nr="${esc(b.voorstel)}">Koppel aan ${esc(b.voorstel)}</button>` : ''}
@@ -523,7 +596,8 @@ function teken() {
       </div></div>`);
   const aantalKeuzes = Object.keys(st.keuzes.koppel).length + Object.keys(st.keuzes.negeer).length + Object.keys(st.keuzes.negeerAfzender).length;
   $('acties').innerHTML = groepen.map(blokG).join('') +
-    blok('los', 'Ontvangsten op Knab zonder factuur', 'Bijschrijvingen zonder (bekend) factuurnummer. Koppel ze aan een factuur, of negeer ze als ze niet bij een factuur horen.', los, 'Alle ontvangsten zijn gekoppeld.') +
+    (a.eb ? blok('los', 'Geld ontvangen zonder factuurkoppeling (e-Boekhouden)', 'In e-Boekhouden geboekt als losse ontvangst ("Geld ontvangen"), niet als betaling van een factuur. Hoort hij bij een factuur: klik <i>Koppel</i> (dan telt de tool hem als betaald) én boek hem in e-Boekhouden om naar betaling van die factuur, anders telt de omzet dubbel. Hoort hij niet bij een factuur (rente, teruggave e.d.): <i>Negeer</i>.', los, 'Geen losse ontvangsten.')
+      : blok('los', 'Ontvangsten op Knab zonder factuur', 'Bijschrijvingen zonder (bekend) factuurnummer. Koppel ze aan een factuur, of negeer ze als ze niet bij een factuur horen.', los, 'Alle ontvangsten zijn gekoppeld.')) +
     (a.molLos.length ? blok('mollos', 'Mollie-betalingen zonder bekende factuur', 'Betaling in Mollie met een omschrijving die niet in de EP-Sys-export staat.', a.molLos.map(r => `<div class="regel"><span class="nr">${dstr(r.dt)}</span><span class="k">${esc(r.naam)} · ${esc(r.oms)}</span><span class="bd">${eur(r.bedrag)}</span></div>`), '') : '') +
     (aantalKeuzes ? `<div class="hint">${aantalKeuzes} eigen keuze${aantalKeuzes > 1 ? 's' : ''} (koppelen/negeren) onthouden. <a href="#" id="b-keuzes">Keuzes wissen</a></div>` : '');
   document.querySelectorAll('[data-gedaan]').forEach(c => c.onchange = () => { if (c.checked) gedaan[c.dataset.gedaan] = new Date().toISOString().slice(0, 10); else delete gedaan[c.dataset.gedaan]; bewaar(); teken(); });
@@ -558,16 +632,16 @@ function tekenTabel() {
     <td class="r">${r.got == null ? '' : eur(r.got)}</td><td>${esc(r.concl)}</td></tr>`).join('');
   koppelContactKnoppen($('rijen'));
   $('rijen').querySelectorAll('[data-herinner]').forEach(b => b.onclick = () => openHerinnering(a.rijen.find(r => r.nr === b.dataset.herinner)));
-  $('telling').textContent = `${rr.length} van ${a.rijen.length} facturen` + (filterCat ? ` · filter: ${CAT[filterCat].l} (klik nogmaals op de tegel om alles te zien)` : '');
+  $('telling').textContent = `${rr.length} van ${a.rijen.length} facturen` + (filterCat ? ` · filter: ${catL(filterCat)} (klik nogmaals op de tegel om alles te zien)` : '');
 }
 
 function downloadCSV() {
   const a = laatste; if (!a) return;
-  const kop = ['Factuurnummer', 'Factuurdatum', 'Vervaldatum', 'Klant', 'Telefoon', 'E-mail', 'Herinnerd (eigen vinkje)', 'Bedrag incl. BTW', 'Status EP-Sys', 'Betaald via', 'Betaaldatum', 'Ontvangen', 'Categorie', 'Conclusie', 'Omschrijving'];
+  const kop = ['Factuurnummer', 'Factuurdatum', 'Vervaldatum', 'Klant', 'Telefoon', 'E-mail', 'Herinnerd (eigen vinkje)', 'Bedrag incl. BTW', 'Status', 'Betaald via', 'Betaaldatum', 'Ontvangen', 'Categorie', 'Conclusie', 'Omschrijving'];
   const n = x => x == null ? '' : x.toFixed(2).replace('.', ',');
   const q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
   const hd = nr => st.keuzes.herinnerd && st.keuzes.herinnerd[nr] ? dstr(new Date(st.keuzes.herinnerd[nr])) : '';
-  const regels = a.rijen.map(r => [r.nr, dstr(r.fdat), dstr(r.verv), r.klant, contactVan(r).tel, contactVan(r).mail, hd(r.nr), n(r.bedrag), r.status, r.via, dstr(r.bdat), n(r.got), CAT[r.cat].l, r.concl, r.oms].map(q).join(';'));
+  const regels = a.rijen.map(r => [r.nr, dstr(r.fdat), dstr(r.verv), r.klant, contactVan(r).tel, contactVan(r).mail, hd(r.nr), n(r.bedrag), r.status, r.via, dstr(r.bdat), n(r.got), catL(r.cat), r.concl, r.oms].map(q).join(';'));
   const blob = new Blob(['﻿sep=;\r\n' + [kop.map(q).join(';'), ...regels].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const el = document.createElement('a'); el.href = URL.createObjectURL(blob);
   el.download = `Betaalcheck facturen ${new Date().toISOString().slice(0, 10)}.csv`; el.click(); URL.revokeObjectURL(el.href);
@@ -894,17 +968,127 @@ async function alleConcepten(lijst) {
   };
 }
 
+/* ---------- e-Boekhouden (via eigen Cloudflare-worker, alleen lezen) ---------- */
+const EB_STD = 'https://eboekhouden.falling-brook-4828.workers.dev';
+const ebUrl = () => { let u = ''; try { u = localStorage.getItem('vi_eb_worker') || ''; } catch (e) {} return (u || EB_STD).replace(/\/+$/, ''); };
+async function ebGet(pad, opnieuw = true) {
+  if (!msToken) await msVernieuw();
+  const r = await fetch(ebUrl() + pad, { headers: { Authorization: 'Bearer ' + msToken } });
+  if (r.status === 401 && opnieuw) { msToken = null; await msVernieuw(); return ebGet(pad, false); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((d.fout || d.title || 'e-Boekhouden-fout ' + r.status) + ' (' + pad.split('?')[0] + ')');
+  return d;
+}
+const ebLijstVan = d => Array.isArray(d) ? d : (d.items || d.data || d.results || []);
+async function ebLijst(pad) {
+  const sep = pad.includes('?') ? '&' : '?'; let alles = [], limit = 500;
+  for (let off = 0; off < 20000; off += limit) {
+    let d;
+    try { d = await ebGet(`${pad}${sep}limit=${limit}&offset=${off}`); }
+    catch (e) { if (limit === 500 && off === 0) { limit = 100; off = -limit; continue; } throw e; }
+    const l = ebLijstVan(d); alles = alles.concat(l);
+    if (l.length < limit) break;
+  }
+  return alles;
+}
+async function parallel(items, n, fn, voortgang) {
+  let i = 0, klaar = 0;
+  const werk = async () => { while (i < items.length) { const x = items[i++]; await fn(x); if (voortgang) voortgang(++klaar, items.length); } };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, werk));
+}
+const ebDatum = x => String(x || '').slice(0, 10);
+const plusDagen = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+// naam van de betaler uit een bankomschrijving: "0409.. NL85RABO.. J. JANSEN F NR 2026-0956" → "J. JANSEN"
+function naamUitOms(oms) {
+  let t = String(oms || '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^\d{6,}\s+/, '').replace(/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}\s+/, '');
+  const m = t.match(/^(.*?)(?:\s+VIA\s|\s+[0-9A-F]{16,}|\s+\d{8,}|\s+(?:F|FACTUUR|FACT)\.?\s*(?:NR\.?)?\s*20\d\d|$)/i);
+  return ((m ? m[1] : t).trim() || t).slice(0, 60) || 'Onbekend';
+}
+async function haalEb() {
+  const knop = $('b-eb'), el = $('eb-status'); const meld = t => { el.textContent = t; };
+  if (!isIngelogd()) { el.innerHTML = inlogMelding(); return; }
+  knop.disabled = true;
+  try {
+    const periode = $('eb-periode').value, jaar = new Date().getFullYear();
+    const vanaf = periode === 'jaar' ? `${jaar}-01-01` : periode === '2025' ? '2025-01-01' : '2000-01-01';
+    st.ebCache = st.ebCache || { m: {}, r: {} }; const C = st.ebCache;
+    meld('Openstaande posten ophalen…');
+    const openMap = {};
+    for (const o of await ebLijst('/mutation/invoice/outstanding?credDeb=D')) {
+      const nr = String(o.invoiceNumber || '').trim(); if (!nr) continue;
+      openMap[nr] = { tot: +o.totalAmount || 0, paid: +o.paidAmount || 0, open: +o.outstandingAmount || 0, rel: o.relationId || null, naam: o.company || '', dat: ebDatum(o.date) };
+    }
+    meld('Grootboek ophalen…');
+    const mollieGb = new Set((await ebLijst('/ledger')).filter(g => /mollie/i.test(g.description || '') && (g.category || '') === 'FIN').map(g => g.id));
+    meld('Facturen ophalen…');
+    const perNr = {};
+    for (const m of await ebLijst('/mutation?type=2')) {
+      const nr = String(m.invoiceNumber || '').trim(); if (!nr) continue;
+      if (ebDatum(m.date) >= vanaf || openMap[nr]) perNr[nr] = m;   // bij dubbel nummer telt de laatste
+    }
+    const fact = Object.values(perNr);
+    meld('Betalingen ophalen…');
+    const bet = await ebLijst('/mutation?type=3');
+    const geld = (await ebLijst('/mutation?type=5')).filter(m => ebDatum(m.date) >= vanaf);
+    // details per boeking (omschrijving, klant, betaaltermijn) — eenmalig, daarna onthouden
+    const nodig = [...fact, ...geld].filter(m => !C.m[m.id]);
+    await parallel(nodig, 6, async m => {
+      const d = await ebGet('/mutation/' + m.id); const rows = d.rows || [];
+      C.m[m.id] = { rel: d.relationId || null, oms: String(d.description || (rows[0] || {}).description || '').replace(/\s+/g, ' ').trim(), term: d.termOfPayment ?? null,
+        bedrag: Math.round(rows.reduce((s, r) => s + (+r.amount || 0) + (String(d.inExVat).toUpperCase() === 'EX' ? (+r.vatAmount || 0) : 0), 0) * 100) / 100 };
+    }, (k, n) => meld(`Factuurdetails ophalen… ${k} van ${n} (eenmalig)`));
+    const relIds = [...new Set([...fact.map(m => (C.m[m.id] || {}).rel), ...Object.values(openMap).map(o => o.rel)].filter(Boolean))].filter(id => !C.r[id]);
+    await parallel(relIds, 6, async id => {
+      const r = await ebGet('/relation/' + id);
+      C.r[id] = { naam: (r.name || '').trim(), contact: (r.contact || '').trim(), term: r.termOfPayment ?? null,
+        mail: (r.emailAddressInvoice || r.emailAddressReminder || r.emailAddress || '').trim().toLowerCase(), tel: (r.mobilePhoneNumber || r.phoneNumber || '').trim() };
+    }, (k, n) => meld(`Klantgegevens ophalen… ${k} van ${n} (eenmalig)`));
+    // facturen in het formaat van de check
+    const maakFactuur = (nr, id, datum, relId, oms, termF, bedragF) => {
+      const rel = C.r[relId] || {}, o = openMap[nr];
+      const bedrijf = rel.naam || (o && o.naam) || '', persoon = rel.contact && rel.contact !== bedrijf ? rel.contact : '';
+      const term = termF ?? rel.term ?? 14;
+      return { id, nr, status: o ? (o.paid > 0.005 ? 'Deels betaald' : 'Open') : 'Betaald', klantId: relId || '',
+        klant: bedrijf && persoon ? `${bedrijf} (${persoon})` : (bedrijf || persoon || '?'), persoon: persoon || bedrijf, bedrijf,
+        bedrag: Math.round((o ? o.tot : bedragF) * 100) / 100, oms: oms || '', fdat: datum, verv: datum ? plusDagen(datum, term || 14) : null, mail: rel.mail || '', tel: rel.tel || '' };
+    };
+    const facturen = fact.map(m => { const d = C.m[m.id] || {}; const nr = String(m.invoiceNumber).trim();
+      return maakFactuur(nr, m.id, ebDatum(m.date), d.rel || (openMap[nr] || {}).rel, d.oms, d.term, d.bedrag || +m.amount || 0); });
+    const bekend = new Set(facturen.map(f => f.nr));
+    for (const [nr, o] of Object.entries(openMap)) if (!bekend.has(nr)) facturen.push(maakFactuur(nr, 'o' + nr, o.dat, o.rel, '', null, o.tot));   // open, maar niet als "Factuur verstuurd" geboekt
+    // gekoppelde betalingen; één betaling voor meerdere facturen wordt verdeeld
+    const bedragVan = {}; facturen.forEach(f => bedragVan[f.nr] = f.bedrag);
+    const betalingen = [];
+    for (const m of bet) {
+      const nrs = String(m.invoiceNumber || '').split(/[,;\s]+/).map(x => x.trim()).filter(x => x in bedragVan); if (!nrs.length) continue;
+      const via = mollieGb.has(m.ledgerId) ? 'Mollie' : 'Bank', tot = Math.abs(+m.amount || 0), dt = ebDatum(m.date);
+      if (nrs.length === 1) betalingen.push({ nr: nrs[0], via, dt, bedrag: tot });
+      else { const som = nrs.reduce((s, n) => s + bedragVan[n], 0);
+        nrs.forEach(n => betalingen.push({ nr: n, via, dt, bedrag: Math.abs(som - tot) < 0.01 ? bedragVan[n] : Math.round(tot / nrs.length * 100) / 100 })); }
+    }
+    const los = geld.map(m => { const d = C.m[m.id] || {}; return { dt: ebDatum(m.date), bedrag: Math.abs(d.bedrag || +m.amount || 0), naam: naamUitOms(d.oms), oms: d.oms || '', ref: 'eb' + m.id }; });
+    st.eb = { opgehaald: new Date().toISOString(), periode, facturen, betalingen, los, open: openMap };
+    bewaar(); teken();
+    meld(`✓ Opgehaald: ${facturen.length} facturen, waarvan ${Object.keys(openMap).length} open in e-Boekhouden.`);
+  } catch (e) {
+    console.error(e); bewaar();   // al opgehaalde details bewaren
+    el.innerHTML = '✗ ' + esc(e.message) + (/inlog|ingelogd|Microsoft/i.test(e.message) ? ' — ' + inlogMelding() : '');
+  } finally { knop.disabled = false; }
+}
+
 const drop = $('drop'), inp = $('bestanden');
 drop.onclick = () => inp.click();
 inp.onchange = () => { voegToe([...inp.files]); inp.value = ''; };
 ['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', ev => voegToe([...ev.dataTransfer.files]));
-$('b-wis').onclick = () => { if (confirm('Alle geladen bestanden én je koppel-/negeerkeuzes wissen?')) { st = { bestanden: [], keuzes: { koppel: {}, negeer: {}, negeerAfzender: {}, herinnerd: st.keuzes.herinnerd || {} }, contact: st.contact || {}, orig: st.orig || {} }; bewaar(); teken(); } };   // herinnerd-vinkjes en eigen telefoon/e-mail blijven staan
+$('b-wis').onclick = () => { if (confirm('Alle geladen bestanden, opgehaalde e-Boekhouden-gegevens én je koppel-/negeerkeuzes wissen?')) { st = { ebCache: st.ebCache, bestanden: [], keuzes: { koppel: {}, negeer: {}, negeerAfzender: {}, herinnerd: st.keuzes.herinnerd || {} }, contact: st.contact || {}, orig: st.orig || {} }; bewaar(); teken(); } };   // herinnerd-vinkjes en eigen telefoon/e-mail blijven staan
 $('zoek').oninput = tekenTabel;
 $('b-csv').onclick = downloadCSV;
 document.querySelectorAll('th[data-s]').forEach(th => th.onclick = () => { sorteer = { k: th.dataset.s, r: sorteer.k === th.dataset.s ? -sorteer.r : 1 }; tekenTabel(); });
-if (!st.bestanden.length) $('uitleg').open = true;
+if (!st.bestanden.length && !st.eb) $('uitleg').open = true;
+$('b-eb').onclick = haalEb;
 teken();
 </script>
 </body>
