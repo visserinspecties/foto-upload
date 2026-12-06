@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>e-Boekhouden API test</title>
+<title>e-Boekhouden verbinding testen</title>
 <link rel="icon" href="icons/icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{--brand:#432d6a;--lila:#8e81a6;--bg:#f4f2f6;--card:#fff;--ink:#1d1833;--muted:#6b6584;--line:#d9d5e1;--ok:#1f7a45;--err:#b3261e;--serif:'Merriweather',Georgia,serif}
+:root{--brand:#432d6a;--bg:#f4f2f6;--card:#fff;--ink:#1d1833;--muted:#6b6584;--line:#d9d5e1;--ok:#1f7a45;--err:#b3261e;--serif:'Merriweather',Georgia,serif}
 *{box-sizing:border-box;margin:0}
 body{font-family:var(--serif);background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.5}
 .band{background:var(--brand);color:#fff;padding:12px 16px;font-weight:700;position:relative}
@@ -18,6 +18,7 @@ main{max-width:680px;margin:0 auto;padding:24px 14px}
 h2{font-size:15px;margin-bottom:6px}
 p{margin-bottom:8px}
 .uit{color:var(--muted);font-size:13px}
+a{color:var(--brand)}
 button{font-family:inherit;font-size:14px;background:var(--brand);color:#fff;border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 input{font-family:inherit;font-size:14px;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px}
@@ -28,81 +29,66 @@ input{font-family:inherit;font-size:14px;width:100%;padding:10px;border:1px soli
 </style>
 </head>
 <body>
-<div class="band">e-Boekhouden API test</div>
+<div class="band">e-Boekhouden verbinding testen</div>
 <main>
 
 <div class="card">
-  <h2>Stap 1 — Mag deze pagina e-Boekhouden aanroepen?</h2>
-  <p class="uit">Deze test gebruikt een nep-token. Er gaat niets van jou mee.</p>
-  <button id="b1">Test zonder token</button>
-  <div class="res" id="r1"></div>
+  <h2>Inlog dashboard</h2>
+  <p id="inlog" class="uit">Controleren…</p>
 </div>
 
 <div class="card">
-  <h2>Stap 2 — Werkt jouw token?</h2>
-  <p class="uit">Plak je token uit je wachtwoordmanager. Hij wordt <b>niet</b> opgeslagen en alleen naar e-Boekhouden gestuurd. Als je de pagina sluit, is hij weg.</p>
-  <input id="tok" type="password" autocomplete="off" placeholder="API-token">
-  <button id="b2">Test met mijn token</button>
-  <div class="res" id="r2"></div>
+  <h2>Test via je e-Boekhouden-server</h2>
+  <p class="uit">Plak het adres van je Cloudflare-worker <b>eboekhouden</b> (zie LEESMIJ). Dit is geen token, alleen een adres. Het wordt onthouden op dit apparaat.</p>
+  <input id="url" type="url" placeholder="https://eboekhouden.….workers.dev">
+  <button id="b">Test</button>
+  <div class="res" id="r"></div>
 </div>
 
 </main>
 <script>
-const API = 'https://api.e-boekhouden.nl/v1';
 const $ = id => document.getElementById(id);
-function toon(el, soort, tekst){ el.className = 'res ' + soort; el.textContent = tekst; }
+function toon(soort, tekst){ const r = $('r'); r.className = 'res ' + soort; r.textContent = tekst; }
 
-async function sessie(accessToken){
-  return fetch(API + '/session', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({accessToken, source: 'VisserTools'})
-  });
+/* Microsoft (centrale inlog van het dashboard) */
+const MS = { client: 'fdf237c9-bf46-47fa-ab3d-a8834a73e284', tenant: '984fd1fb-3d68-4c94-aff2-47f699fb5dae',
+  scope: 'https://graph.microsoft.com/Files.ReadWrite https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/User.Read offline_access' };
+const isIngelogd = () => { try { return !!localStorage.getItem('rt'); } catch (e) { return false; } };
+async function msToken() {
+  const rt = localStorage.getItem('rt'); if (!rt) throw new Error('Niet ingelogd');
+  const r = await fetch(`https://login.microsoftonline.com/${MS.tenant}/oauth2/v2.0/token`, { method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: MS.client, scope: MS.scope, grant_type: 'refresh_token', refresh_token: rt }) });
+  const d = await r.json();
+  if (!d.access_token) throw new Error(d.error_description || 'Inloggen mislukt');
+  if (d.refresh_token) localStorage.setItem('rt', d.refresh_token);
+  return d.access_token;
 }
 
-$('b1').onclick = async () => {
-  const r = $('r1'); toon(r, 'info', 'Bezig…');
-  try {
-    const res = await sessie('dit-is-een-nep-token');
-    const body = await res.text();
-    toon(r, 'ok', '✓ Gelukt: e-Boekhouden antwoordt deze pagina (status ' + res.status + ').\nDe tool in het dashboard kan dus rechtstreeks werken. Ga door naar stap 2.\n\nAntwoord: ' + body.slice(0, 200));
-  } catch (e) {
-    toon(r, 'err', '✗ Geblokkeerd: e-Boekhouden staat aanroepen vanaf deze pagina niet toe.\nDan is een andere route nodig. Meld dit aan Claude.\n\n(' + e + ')');
-  }
-};
+$('inlog').innerHTML = isIngelogd()
+  ? '✓ Je bent ingelogd.'
+  : 'Je bent niet ingelogd. <a href="inloggen.html?terug=' + encodeURIComponent('eboekhouden-test.html') + '">Log in via het dashboard</a> en kom hier terug.';
+try { $('url').value = localStorage.getItem('vi_eb_worker') || ''; } catch (e) {}
 
-$('b2').onclick = async () => {
-  const r = $('r2'); const t = $('tok').value.trim();
-  if (!t) { toon(r, 'err', 'Plak eerst je token.'); return; }
-  $('b2').disabled = true; toon(r, 'info', 'Bezig…');
+$('b').onclick = async () => {
+  let u = $('url').value.trim().replace(/\/+$/, '');
+  if (!/^https:\/\//.test(u)) { toon('err', 'Plak eerst het adres van de worker (begint met https://).'); return; }
+  try { localStorage.setItem('vi_eb_worker', u); } catch (e) {}
+  $('b').disabled = true; toon('info', 'Bezig…');
   try {
-    const res = await sessie(t);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token) {
-      toon(r, 'err', '✗ Token niet geaccepteerd (status ' + res.status + ').\nControleer of je de token van "e-Boekhouden API" hebt gekopieerd, niet van "API/SOAP (oud)".\n\nAntwoord: ' + JSON.stringify(data).slice(0, 300));
-      return;
+    const t = await msToken();
+    const res = await fetch(u + '/test', { headers: { Authorization: 'Bearer ' + t } });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d.ok) {
+      const v = d.voorbeeld || {};
+      const n = v.count ?? v.total ?? (v.items || []).length;
+      toon('ok', '✓ Alles werkt: dashboard → server → e-Boekhouden.\nIngelogd als: ' + d.ingelogd + '\nFacturen in e-Boekhouden: ' + n);
+    } else {
+      toon('err', '✗ Status ' + res.status + '\n' + (d.fout || JSON.stringify(d).slice(0, 400)));
     }
-    const sess = data.token;
-    // Probeer facturen te lezen; eerst zonder, dan met "Bearer"
-    let lees, kop;
-    for (kop of [sess, 'Bearer ' + sess]) {
-      lees = await fetch(API + '/invoice?limit=5', {headers: {Authorization: kop}});
-      if (lees.status !== 401) break;
-    }
-    const inv = await lees.json().catch(() => ({}));
-    const lijst = inv.items || inv.data || (Array.isArray(inv) ? inv : []);
-    const totaal = inv.count ?? inv.total ?? lijst.length;
-    let tekst = '✓ Token werkt. Verbinding met je administratie gelukt.\n';
-    tekst += lees.ok ? ('Facturen gevonden: ' + totaal + '\n\nVoorbeeld (eerste regels):\n' + JSON.stringify(lijst.slice(0, 2), null, 1).slice(0, 600))
-                     : ('Inloggen lukte, facturen lezen gaf status ' + lees.status + '.\n' + JSON.stringify(inv).slice(0, 300));
-    toon(r, lees.ok ? 'ok' : 'err', tekst);
-    // Sessie netjes afsluiten
-    fetch(API + '/session', {method: 'DELETE', headers: {Authorization: kop}}).catch(() => {});
   } catch (e) {
-    toon(r, 'err', '✗ Fout: ' + e + '\nWaarschijnlijk geblokkeerd door de browser. Meld dit aan Claude.');
-  } finally {
-    $('b2').disabled = false; $('tok').value = '';
-  }
+    toon('err', '✗ ' + e.message + (e.message === 'Failed to fetch' ? '\nKlopt het adres? Staat de nieuwe worker.js er al in (Deploy)?' : ''));
+  } finally { $('b').disabled = false; }
 };
 </script>
 </body>
