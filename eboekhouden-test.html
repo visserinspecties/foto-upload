@@ -130,7 +130,7 @@ $('b-ond').onclick = async () => {
   try {
     const t = await msToken();
     // 1. Openstaande debiteuren
-    const op = await haalAlles(u, t, '/mutation/invoice/outstanding?cred_deb=D');
+    const op = await haalAlles(u, t, '/mutation/invoice/outstanding?credDeb=D');
     const o = op.items;
     uit.push('== OPENSTAANDE DEBITEUREN ==');
     uit.push('Velden: ' + Object.keys(o[0] || op.ruw || {}).join(', '));
