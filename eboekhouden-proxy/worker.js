@@ -60,7 +60,7 @@ async function nieuweSessie(env) {
     r = await fetch(EB_API + '/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accessToken: env.EB_TOKEN, source }),
+      body: JSON.stringify({ accessToken: String(env.EB_TOKEN).trim().replace(/^["']|["']$/g, ''), source }),
     });
     d = await r.json().catch(() => ({}));
     if (d.code !== 'API_SESSION_002') break;
