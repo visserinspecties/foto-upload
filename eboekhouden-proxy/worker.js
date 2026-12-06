@@ -54,12 +54,17 @@ async function controleerInlog(req, env) {
 // ---------- e-Boekhouden-sessie ----------
 async function nieuweSessie(env) {
   if (!env.EB_TOKEN) throw new Error('Geheime instelling EB_TOKEN ontbreekt in Cloudflare');
-  const r = await fetch(EB_API + '/session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ accessToken: env.EB_TOKEN, source: 'VisserTools' }),
-  });
-  const d = await r.json().catch(() => ({}));
+  // "source" = korte code die de koppeling herkenbaar maakt; e-Boekhouden hanteert een (ongedocumenteerd) patroon
+  let r, d;
+  for (const source of ['Visser', 'VisserVI', 'Postman']) {
+    r = await fetch(EB_API + '/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken: env.EB_TOKEN, source }),
+    });
+    d = await r.json().catch(() => ({}));
+    if (d.code !== 'API_SESSION_002') break;
+  }
   if (!r.ok || !d.token) throw new Error('e-Boekhouden weigert de token (' + r.status + '): ' + JSON.stringify(d).slice(0, 200));
   const sec = Number(d.expiresIn) || 3600;
   ebSessie = { token: d.token, verloopt: Date.now() + (sec - 60) * 1000, kop: ebSessie && ebSessie.kop };
