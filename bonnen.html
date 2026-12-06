@@ -101,6 +101,7 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
 .sheet{background:var(--card);border-radius:16px 16px 0 0;max-width:640px;width:100%;max-height:92vh;overflow-y:auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
 .sheet h3{color:var(--brand);font-size:16px;margin-bottom:4px;word-break:break-word}
 .sheet .open{font-size:13px;color:var(--brand)}
+.ebbalk{padding:8px 0 10px;border-bottom:1px solid var(--line);margin-bottom:6px}
 .sheet .knoppen{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .btn.rood{background:#fbe6e4;color:var(--err)}
 .btn.rood.zeker{background:var(--err);color:#fff}
@@ -201,7 +202,8 @@ details.uitleg p{font-size:13.5px;margin-top:8px}
     <p><b>Grootboek.</b> Elke ochtend leest Claude nieuwe bonnen uit en stelt een grootboekrekening voor. In de lijst staat die met een vraagteken (bv. <span class="badge gb voorstel">4530?</span>). Tik op de bon, kijk of het klopt en druk op <b>Opslaan</b>: dan is hij goedgekeurd (<span class="badge gb">4530</span>). Jouw keuze wordt daarna nooit meer overschreven.</p>
     <p><b>Btw kiezen.</b> Kon Claude de btw niet goed lezen, of klopt hij niet? Tik op de bon en kies bij <b>Btw</b> het tarief (21%, 9%, 0% of geen btw). Het btw-bedrag wordt uitgerekend uit het totaal; bij een bon met twee tarieven (bv. hotel) vul je het btw-bedrag zelf in. <i>Automatisch</i> = wat Claude heeft uitgelezen.</p>
     <p><b>Zonder bon boeken.</b> Voor iets waar je (nog) geen bon van hebt, zoals een zakelijk krantenabonnement: tik op <b>Zonder bon boeken</b>, vul leverancier, bedrag, btw en grootboek in en kies of het eenmalig is of elke maand, elk kwartaal of elk jaar terugkomt. De dagtaak zet hem in het kwartaaloverzicht (status <i>zonder bon</i>) en koppelt hem aan de afschrijving. Komt de factuur later toch binnen, dan vervangt die de boeking voor die keer. Let op: btw mag je formeel alleen aftrekken met een factuur op naam. Vraag hem op als dat kan; bij kranten staat hij meestal onder <i>Mijn account</i>.</p>
-    <p><b>Afschriften.</b> Sleep of kies het afschrift van je Knab-rekening gewoon hier (liefst de CSV-export, een PDF kan ook). Een CSV wordt altijd als afschrift herkend, een PDF als "afschrift" of "transacties" in de naam staat; staat er 🏦 Afschrift op het bestandje, dan gaat het naar Bonnen › <b>_afschriften</b>. Klopt het niet? Tik op de PDF om te wisselen tussen bon en afschrift. De dagtaak koppelt de afschrijvingen aan de bonnen en geeft afschrijvingen zonder bon een grootboekrekening.</p>
+    <p><b>Afschrijvingen uit e-Boekhouden.</b> Tik in de lijst op <b>🏦 Afschrift</b> › <b>Afschrijvingen ophalen uit e-Boekhouden</b>. De knop haalt alles wat sinds de vorige keer van je Knab-rekening is afgeschreven (zoals e-Boekhouden het van Knab binnenkreeg) en zet het als CSV in Bonnen › _afschriften, met het grootboek dat e-Boekhouden al koos. De dagtaak verwerkt het de volgende ochtend. Dit vervangt het slepen van de Knab-CSV: doe niet allebei voor dezelfde periode, anders telt een afschrijving dubbel. De eerste keer vraagt de knop vanaf welke datum (de dag na je laatste Knab-CSV).</p>
+    <p><b>Afschriften (terugval).</b> Sleep of kies het afschrift van je Knab-rekening gewoon hier (liefst de CSV-export, een PDF kan ook). Een CSV wordt altijd als afschrift herkend, een PDF als "afschrift" of "transacties" in de naam staat; staat er 🏦 Afschrift op het bestandje, dan gaat het naar Bonnen › <b>_afschriften</b>. Klopt het niet? Tik op de PDF om te wisselen tussen bon en afschrift. De dagtaak koppelt de afschrijvingen aan de bonnen en geeft afschrijvingen zonder bon een grootboekrekening.</p>
     <p><b>Afschrijvingen nakijken.</b> Tik in de lijst op <b>🏦 Afschrift</b>. Bovenaan staat wat op jou wacht (het getal tussen haakjes). Tik op een afschrijving om het grootboek te kiezen, een notitie te zetten (bv. "lunch met klant") of meteen de bon erbij te doen. Vink <i>Altijd zo voor …</i> aan, dan krijgt die tegenpartij voortaan vanzelf dat grootboek. <i>Heb ik niet</i> = er komt geen bon; dan wordt hij zonder btw-aftrek geboekt.</p>
   </details>
 </main>
@@ -593,10 +595,11 @@ async function laadAfschriften(){
   $('f-afschrift').textContent = '🏦 Afschrift' + (open ? ` (${open})` : '');
 }
 const AFS_BADGE = { 'controleren':'geen', 'bon ontbreekt':'prive', 'zonder bon ok':'contant', 'gekoppeld':'contant' };
+const EB_BALK = () => `<div class="ebbalk"><button class="btn sec klein" id="b-ebafs">⟳ Afschrijvingen ophalen uit e-Boekhouden</button><div class="hint" id="ebafs-status">${esc(ebAfsTekst())}</div></div>`;
 function toonAfschriften(){
-  if(!afs.length){ $('lijst').innerHTML = '<div class="leeg">Nog geen verwerkte afschriften. Sleep een afschrift (CSV of PDF) hierboven in de bak; de dagtaak verwerkt het de volgende ochtend.</div>'; return; }
+  if(!afs.length){ $('lijst').innerHTML = EB_BALK() + '<div class="leeg">Nog geen verwerkte afschriften. Haal de afschrijvingen op uit e-Boekhouden (knop hierboven), of sleep een afschrift (CSV of PDF) in de bak; de dagtaak verwerkt het de volgende ochtend.</div>'; $('b-ebafs').onclick = haalEbAfschrijvingen; return; }
   let kop = '';
-  $('lijst').innerHTML = afs.map((a, n) => {
+  $('lijst').innerHTML = EB_BALK() + afs.map((a, n) => {
     const t = a.t, g = afsGrootboek(t), open = afsOpen(t);
     const sectie = open ? 'Wacht op jou' : 'Afgehandeld of alleen ter info';
     const h = sectie !== kop ? (kop = sectie, `<div class="leeg" style="font-weight:700;color:var(--brand);padding-top:10px">${sectie}</div>`) : '';
@@ -610,6 +613,7 @@ function toonAfschriften(){
       <div class="sub">${sub}</div></div><div class="pen">✎</div></div>`;
   }).join('');
   $('lijst').querySelectorAll('.bon').forEach(el => el.onclick = () => bewerkAfschrift(afs[+el.dataset.n]));
+  $('b-ebafs').onclick = haalEbAfschrijvingen;
 }
 function bewerkAfschrift(a){
   const t = a.t, g = afsGrootboek(t), regel = regelVoor(t);
@@ -943,6 +947,121 @@ $('drop').onclick = () => $('in-bestand').click();
 ['dragenter','dragover'].forEach(t=>document.addEventListener(t, e=>{ e.preventDefault(); $('drop').classList.add('over'); }));
 ['dragleave','drop'].forEach(t=>document.addEventListener(t, e=>{ e.preventDefault(); if(t==='drop'||!e.relatedTarget) $('drop').classList.remove('over'); }));
 document.addEventListener('drop', e=>{ const f=[...(e.dataTransfer&&e.dataTransfer.files||[])]; if(f.length) voegToe(f); });
+
+/* ───────── e-Boekhouden: afschrijvingen ophalen (eigen Cloudflare-worker, alleen lezen) ───────── */
+// Haalt "Geld uitgegeven" en "Factuurbetaling verstuurd" van de Knab-rekening uit e-Boekhouden en zet ze als CSV in
+// _afschriften. De dagtaak verwerkt die CSV zoals een Knab-export, met het grootboek dat e-Boekhouden al koos als extra kolom.
+const EB_STD = 'https://eboekhouden.falling-brook-4828.workers.dev';
+const EB_MARK = AFS + '/_e-boekhouden.json';   // { versie, start, ids:[mutatienummers die al geëxporteerd zijn], laatste }
+let ebMark = null;
+const ebUrl = () => (LS.get('vi_eb_worker','') || EB_STD).replace(/\/+$/, '');
+const ebAfsTekst = () => ebMark ? `Laatst opgehaald ${datumNL((ebMark.laatste||'').slice(0,10))} · vanaf ${datumNL(ebMark.start)} · ${(ebMark.ids||[]).length} afschrijvingen` : 'Vervangt het slepen van de Knab-CSV. De dagtaak verwerkt ze de volgende ochtend.';
+async function ebGet(pad, opnieuw=true){
+  if(!msToken) await msVernieuw();
+  const r = await fetch(ebUrl() + pad, { headers:{ Authorization:'Bearer ' + msToken } });
+  if(r.status === 401 && opnieuw){ msToken = null; await msVernieuw(); return ebGet(pad, false); }
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error((d.fout || d.title || 'e-Boekhouden-fout ' + r.status) + ' (' + pad.split('?')[0] + ')');
+  return d;
+}
+async function ebLijst(pad){
+  const sep = pad.includes('?') ? '&' : '?'; let alles = [], limit = 500;
+  for(let off = 0; off < 20000; off += limit){
+    let d;
+    try { d = await ebGet(`${pad}${sep}limit=${limit}&offset=${off}`); }
+    catch(e){ if(limit === 500 && off === 0){ limit = 100; off = -limit; continue; } throw e; }
+    const l = Array.isArray(d) ? d : (d.items || d.data || []); alles = alles.concat(l);
+    if(l.length < limit) break;
+  }
+  return alles;
+}
+async function parallel(items, n, fn, voortgang){
+  let i = 0, klaar = 0;
+  const werk = async () => { while(i < items.length){ const x = items[i++]; await fn(x); if(voortgang) voortgang(++klaar, items.length); } };
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, werk));
+}
+async function leesEbMark(){
+  const r = await graph(padUrl(EB_MARK) + '/content');
+  if(!r.ok){ if(r.status === 404) return null; throw new Error('Kon ' + EB_MARK.split('/').pop() + ' niet lezen (' + r.status + ')'); }
+  try { return await r.json(); } catch(e){ return null; }
+}
+const plus1 = iso => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; };
+const kwartaalStart = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(Math.floor(d.getMonth()/3)*3+1)}-01`; };
+// tegenpartij uit een bankomschrijving: "NL85RABO0199979545 J. JANSEN VIA ... 1234" → "J. JANSEN"
+function ebNaam(oms){
+  let t = String(oms || '').replace(/\s+/g, ' ').trim().replace(/^\d{6,}\s+/, '').replace(/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}\s+/, '')
+    .replace(/^(BEA,?\s*)?(apple ?pay,?\s*)?(pas:?\s*\d{3,4},?\s*)?/i, '');
+  const m = t.match(/^(.*?)(?:\s*[;,]|\s+VIA\s|\s+Incasso\b|\s+[0-9A-F]{16,}|\s+\d{8,}|\s+(?:F|FACTUUR|FACT)\.?\s*(?:NR\.?)?\s*20\d\d|$)/i);
+  return ((m ? m[1] : t).trim() || t).slice(0, 60);
+}
+const ebIban = oms => ((String(oms || '').match(/\b[A-Z]{2}\d{2}[A-Z]{4}\d{7,16}\b/) || [])[0] || '');
+const ebWijze = oms => /apple ?pay|betaalpas|\bpas\b|\bbea\b|pin/i.test(oms || '') ? 'Betaalpas' : /incasso|machtiging|sepa ?dd/i.test(oms || '') ? 'Incasso' : 'Overboeking';
+const csvVeld = v => { v = String(v ?? ''); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function vraagStart(voorstel){
+  return new Promise(ok => {
+    $('sheet').innerHTML = `<h3>Afschrijvingen uit e-Boekhouden</h3>
+      <div class="hint" style="margin-top:2px">Eerste keer: vanaf welke datum? Kies de dag na je laatste Knab-CSV, anders telt de dagtaak afschrijvingen dubbel. Daarna haalt de knop steeds alleen wat nieuw is.</div>
+      <label class="v" for="eb-start">Vanaf</label><input type="date" id="eb-start" value="${voorstel}">
+      <div class="knoppen"><button class="btn sec" id="eb-x">Annuleren</button><button class="btn" id="eb-ok">Ophalen</button></div>`;
+    $('scrim').hidden = false;
+    $('eb-x').onclick = () => { sluit(); ok(null); };
+    $('eb-ok').onclick = () => { const v = $('eb-start').value; sluit(); ok(v || null); };
+  });
+}
+async function haalEbAfschrijvingen(){
+  const knop = $('b-ebafs'), meld = t => { const e = $('ebafs-status'); if(e) e.textContent = t; };
+  if(!ingelogd()){ toonInlog(); return; }
+  knop.disabled = true;
+  try{
+    meld('Bezig…');
+    ebMark = await leesEbMark();
+    let start = ebMark && ebMark.start;
+    if(!start){
+      const laatsteCsv = afs.map(a => a.t.datum).filter(Boolean).sort().pop();
+      start = await vraagStart(laatsteCsv ? plus1(laatsteCsv) : kwartaalStart());
+      if(!start){ meld(ebAfsTekst()); return; }
+    }
+    const al = new Set((ebMark && ebMark.ids) || []);
+    meld('Grootboek ophalen…');
+    const gb = await ebLijst('/ledger'); const gbVan = {}; gb.forEach(g => gbVan[g.id] = g);
+    const bankIds = new Set(gb.filter(g => (g.category||'') === 'FIN' && (String(g.code) === '1010' || /bank|knab/i.test(g.description||'')) && !/mollie|kas/i.test(g.description||'')).map(g => g.id));
+    if(!bankIds.size) throw new Error('Geen bankrekening (grootboek 1010) gevonden in e-Boekhouden');
+    meld('Afschrijvingen ophalen…');
+    const lijst = [...await ebLijst('/mutation?type=6'), ...await ebLijst('/mutation?type=4')]
+      .filter(m => String(m.date||'').slice(0,10) >= start && !al.has(m.id) && (!m.ledgerId || bankIds.has(m.ledgerId)));
+    if(!lijst.length){
+      ebMark = { versie:1, start, ids:[...al], laatste:new Date().toISOString() };
+      await graphJSON(padUrl(EB_MARK) + '/content', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(ebMark, null, 1) });
+      meld('✓ Niets nieuws in e-Boekhouden sinds de vorige keer.'); return;
+    }
+    const det = {};
+    await parallel(lijst, 6, async m => { det[m.id] = await ebGet('/mutation/' + m.id); }, (k, n) => meld(`Details ophalen… ${k} van ${n}`));
+    const regels = lijst.map(m => {
+      const d = det[m.id] || {}, rows = d.rows || [];
+      if(d.ledgerId && !bankIds.has(d.ledgerId)) return null;   // niet van de Knab-rekening
+      const oms = String(d.description || (rows[0]||{}).description || '').replace(/\s+/g, ' ').trim();
+      const tegen = [...new Set(rows.map(r => r.ledgerId).filter(Boolean))].map(id => gbVan[id] || { code:'?', description:'' });
+      const bedrag = Math.abs(+m.amount || rows.reduce((s, r) => s + (+r.amount||0) + (String(d.inExVat).toUpperCase()==='EX' ? (+r.vatAmount||0) : 0), 0));
+      const dt = String(m.date).slice(0,10);
+      return { id:m.id, dt, bedrag, naam: ebNaam(oms) || (m.type === 4 ? 'Factuurbetaling ' + (m.invoiceNumber||'') : 'Onbekend'), iban: ebIban(oms), oms: oms + (m.type === 4 && m.invoiceNumber ? ' (factuur ' + m.invoiceNumber + ')' : ''),
+        wijze: m.type === 4 ? 'Overboeking' : ebWijze(oms), gb: tegen.map(g => g.code).join('+'), gbOms: tegen.map(g => g.description).join(' + ') };
+    }).filter(Boolean).sort((a, b) => a.dt.localeCompare(b.dt));
+    const kop = ['Rekeningnummer','Transactiedatum','Valutadatum','Bedrag','CreditDebet','Tegenrekeninghouder','Tegenrekening','Omschrijving','Betaalwijze','Grootboek e-Boekhouden','Grootboek omschrijving','e-Boekhouden mutatie'];
+    const csv = '\uFEFF' + [kop.join(';'), ...regels.map(r => { const [j,mn,dg] = r.dt.split('-'); const nl = `${dg}-${mn}-${j}`;
+      return ['NL30KNAB0409061557', nl, nl, r.bedrag.toFixed(2).replace('.', ','), 'D', r.naam, r.iban, r.oms, r.wijze, r.gb, r.gbOms, r.id].map(csvVeld).join(';'); })].join('\r\n');
+    const naam = `e-Boekhouden afschrijvingen ${regels[0].dt} tm ${regels[regels.length-1].dt} (${new Date().toISOString().slice(0,10)}).csv`;
+    meld('In de bak zetten…');
+    await zorgVoorMap(AFS);
+    await graphJSON(padUrl(AFS + '/' + naam) + '/content?@microsoft.graph.conflictBehavior=rename', { method:'PUT', headers:{'Content-Type':'text/csv'}, body:csv });
+    ebMark = { versie:1, start, ids:[...al, ...lijst.map(m => m.id)], laatste:new Date().toISOString() };
+    await graphJSON(padUrl(EB_MARK) + '/content', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(ebMark, null, 1) });
+    meld(`✓ ${regels.length} afschrijving${regels.length === 1 ? '' : 'en'} in de bak (${datumNL(regels[0].dt)} t/m ${datumNL(regels[regels.length-1].dt)}). De dagtaak verwerkt ze morgenochtend.`);
+    melding('ok', `✓ ${regels.length} afschrijvingen uit e-Boekhouden in Bonnen › _afschriften gezet.`);
+  }catch(e){
+    console.error(e); meld('✗ ' + e.message);
+    if(e.login) toonInlog();
+  }finally{ const k = $('b-ebafs'); if(k) k.disabled = false; }
+}
 
 /* ───────── Start ───────── */
 function toonInlog(){ $('niet-ingelogd').hidden = false; $('b-inlog').href = VILogin.inlogUrl(); }
