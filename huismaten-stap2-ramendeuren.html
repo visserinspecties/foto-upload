@@ -7962,6 +7962,11 @@ function renderTekening(targetContainerId){
     });
   }
 
+  // Ruimte-indeling per bouwlaag (tab Ruimtes)
+  if(typeof tekenRuimteIndelingen === 'function'){
+    try { tekenRuimteIndelingen(container); } catch(e){ console.error('Ruimte-indeling niet getekend:', e); }
+  }
+
   // Gevelaanzichten
   const heeftZadel = m.daktype==='zadel';
   const heeftAsymmetrisch = m.daktype==='asymmetrisch';
@@ -8753,7 +8758,8 @@ async function exporteerPDF(opties = {}){
 
     const { jsPDF } = window.jspdf;
     const pageW = 420, pageH = 297, margin = 8, gap = 3, titelH = 4;
-    const pdf = new jsPDF({orientation:'landscape', unit:'mm', format:'a3'});
+    // compress: alle onderdelen (ook de tekeningen) gecomprimeerd opslaan — scheelt ±95% bestandsgrootte
+    const pdf = new jsPDF({orientation:'landscape', unit:'mm', format:'a3', compress:true});
     let cursorX = margin, cursorY = margin, rowH = 0;
 
     // Samenvatting linksboven op pagina 1
@@ -8824,7 +8830,7 @@ async function exporteerPDF(opties = {}){
       const svg = blok.querySelector('svg');
       if(!svg) continue;
       const titel = blok.querySelector('div').textContent;
-      const cat = /plattegrond/i.test(titel) ? 1 : /doorsnede/i.test(titel) ? 3 : 2;
+      const cat = /^ruimte-indeling/i.test(titel) ? 2 : /plattegrond/i.test(titel) ? 1 : /doorsnede/i.test(titel) ? 4 : 3;
       try{
         const r = await svgNaarCanvas(svg, PX);
         const c = bijsnijden(r.canvas);
@@ -8844,6 +8850,7 @@ async function exporteerPDF(opties = {}){
     const CATS = [
       {naam:'Project', kleur:[90,90,90]},
       {naam:'Plattegronden — horizontale vlakken', kleur:KLEUR_RGB.vloer},
+      {naam:'Ruimte-indeling — t.b.v. warmteverlies (links/rechts vanaf de straat)', kleur:[90,90,90]},
       {naam:'Gevelaanzichten — verticale vlakken', kleur:KLEUR_RGB.gevel},
       {naam:'Doorsnede', kleur:KLEUR_RGB.dak}
     ];
@@ -8873,7 +8880,7 @@ async function exporteerPDF(opties = {}){
     function tekenItem(p){
       pdf.setFont(undefined,'bold'); pdf.setFontSize(9); pdf.setTextColor(0,0,0);
       pdf.text(p.it.titel, p.x, p.y + 3.5);
-      pdf.addImage(p.it.canvas.toDataURL('image/png'), 'PNG', p.x, p.y + titelRuimte, p.it.wMm, p.it.hMm);
+      pdf.addImage(p.it.canvas.toDataURL('image/png'), 'PNG', p.x, p.y + titelRuimte, p.it.wMm, p.it.hMm, undefined, 'FAST');
     }
     function nieuwePagina(){ pdf.addPage(); linkerRand = margin; cursorY = margin; laatsteRij = null; }
 
@@ -8941,7 +8948,7 @@ async function exporteerPDF(opties = {}){
       const vakB = pageW - 2*margin, vakH = pageH - 2*margin - 10 - 4;
       const f = Math.min(vakB / schets.breedte, vakH / schets.hoogte);
       const iw = schets.breedte * f, ih = schets.hoogte * f;
-      pdf.addImage(schets.canvas.toDataURL('image/png'), 'PNG', margin + (vakB - iw)/2, margin + 10, iw, ih);
+      pdf.addImage(schets.canvas.toDataURL('image/png'), 'PNG', margin + (vakB - iw)/2, margin + 10, iw, ih, undefined, 'FAST');
     }
 
     // Logo Visser Inspecties + schaal-aanduiding, samen in de onderrand van elke pagina (vast, niet verwijderbaar)
@@ -10617,6 +10624,128 @@ document.getElementById('btn-toevoegen-ruimte')?.addEventListener('click', ()=>{
   if(typeof rdScrollNaar === 'function') rdScrollNaar(document.getElementById('ru-blok-' + ru.id), true);
 });
 document.getElementById('btn-ru-alles-dicht')?.addEventListener('click', ()=>ruKlapAlles(false));
+
+
+// ---------- Ruimte-indeling als tekening (Tekening-tab en A3-PDF, schaal 1:100) ----------
+// Alleen rect/line/text: die kan de PDF-omzetter (tekenSvgElementOpCanvas) tekenen.
+function ruRestPunt(groep, K){
+  const vast = groep.filter(x=>x.r);
+  let best = null;
+  for(let i=1;i<24;i++) for(let j=1;j<24;j++){
+    const px = K.W*i/24, py = K.D*j/24;
+    if(vast.some(x=>px>x.r.x0 && px<x.r.x1 && py>x.r.y0 && py<x.r.y1)) continue;
+    let afst = Math.min(px, K.W-px, py, K.D-py);
+    vast.forEach(x=>{ const dx = Math.max(x.r.x0-px, 0, px-x.r.x1), dy = Math.max(x.r.y0-py, 0, py-x.r.y1); afst = Math.min(afst, Math.hypot(dx, dy)); });
+    if(!best || afst > best.afst) best = {px, py, afst};
+  }
+  return best;
+}
+function ruStempelsKort(ru){
+  return Object.keys(RU_STEMPELS).filter(k=>ru.stempels.has(k)).map(k=>(RU_STEMPELS[k].ico ? RU_STEMPELS[k].ico + ' ' : '') + RU_STEMPELS[k].a).join('   ');
+}
+function tekenRuimteIndelingen(container){
+  if(!ruimtes.length) return;
+  const B = ruBereken();
+  const volgorde = ruLaagOpties().map(o=>o.value);
+  const sleutels = Object.keys(B.kaders).sort((a,b)=>{
+    const [la, pa] = a.split('|'), [lb, pb] = b.split('|');
+    return (volgorde.indexOf(la) - volgorde.indexOf(lb)) || (pa==='hoofd' ? -1 : pb==='hoofd' ? 1 : pa.localeCompare(pb));
+  });
+  sleutels.forEach(sl=>{
+    const groep = B.kaders[sl];
+    const K = groep[0].K;
+    if(!K || K.fout || !groep.some(x=>x.r || x.isRest)) return;
+    const [laag, plaats] = sl.split('|');
+    const titel = 'Ruimte-indeling ' + ruLaagNaam(laag).toLowerCase() + (plaats !== 'hoofd' ? ' — ' + K.naam : '');
+    const {wrap, canvasWrap} = tekeningBlok(titel);
+    const s = SCALE, fs = tekstGrootte();
+    const w = K.W*s, h = K.D*s;
+    // restruimte: label in het vrije stuk als het daar past, anders als regel onder de tekening
+    const rest = groep.find(x=>x.isRest && x.opp > 0.5);
+    let restPlek = null, restLegenda = false;
+    if(rest){
+      const p = ruRestPunt(groep, K);
+      const vast = groep.filter(x=>x.r);
+      const vrij = (px, py) => px > 0 && px < K.W && !vast.some(x=>px>x.r.x0 && px<x.r.x1 && py>x.r.y0 && py<x.r.y1);
+      if(p){
+        let a = p.px, b = p.px;
+        while(vrij(a - 0.05, p.py)) a -= 0.05;
+        while(vrij(b + 0.05, p.py)) b += 0.05;
+        let o = p.py, bo = p.py;
+        while(o - 0.05 > 0 && vrij(p.px, o - 0.05)) o -= 0.05;
+        while(bo + 0.05 < K.D && vrij(p.px, bo + 0.05)) bo += 0.05;
+        const tBreed = (rest.titel.length + 7) * fs * 0.56;
+        if((b - a)*s >= tBreed + 2 && (bo - o)*s >= fs*2.6) restPlek = {px:(a+b)/2, py:(o+bo)/2 + (fs*1.0)/s};
+        else restLegenda = true;
+      } else restLegenda = true;
+    }
+    const mL = TK_MARGIN + fs*2.2, mR = TK_MARGIN + fs*2.2, mT = TK_MARGIN + fs*1.6, mB = TK_MARGIN + fs*3.4 + (restLegenda ? fs*1.4 : 0);
+    const svg = nieuweSvg(w + mL + mR, h + mT + mB);
+    const X = x => mL + x*s, Y = y => mT + (K.D - y)*s;
+    const dun = PRINT_MODE ? 0.25 : 0.8, dik = PRINT_MODE ? 0.7 : 1.8;
+    const tekst = (x, y, t, opt) => {
+      const el = svgEl('text', Object.assign({x, y, 'text-anchor':'middle', 'font-size':fs, fill:'black'}, opt || {}));
+      el.textContent = t; svg.appendChild(el); return el;
+    };
+    const past = (t, f, ruimte) => String(t).length * f * 0.56 <= ruimte;
+    svg.appendChild(svgEl('rect', {x:X(0), y:Y(K.D), width:w, height:h, fill:'white', stroke:'none'}));
+    // ruimtes
+    groep.filter(x=>x.r).forEach(x=>{
+      const r = x.r, rx = X(r.x0), ry = Y(r.y1), rw = (r.x1-r.x0)*s, rh = (r.y1-r.y0)*s;
+      const fout = x.fouten.length > 0;
+      svg.appendChild(svgEl('rect', {x:rx, y:ry, width:rw, height:rh, fill: RU_KLEUR[x.inv.functie] || '#f1f1f1',
+        stroke: fout ? '#c0392b' : '#555', 'stroke-width': dun, ...(fout ? {'stroke-dasharray':'3,2'} : {})}));
+      const regels = [
+        {t: x.titel + (fout ? ' (!)' : ''), f: fs, kl: fout ? '#c0392b' : 'black'},
+        {t: `${n2(r.x1-r.x0)} × ${n2(r.y1-r.y0)} = ${n2(x.opp)} m²`, f: fs*0.82, kl:'#444'},
+        {t: x.h > 0 ? `h ${n2(x.h)} m` : '', f: fs*0.82, kl:'#444'},
+        {t: ruStempelsKort(x.ru), f: fs*0.9, kl:'#444'}
+      ].filter(q=>q.t);
+      // lettergrootte omlaag tot de regels in het vak passen; anders regels laten vallen
+      let schaal = 1;
+      while(schaal > 0.55 && !regels.every(q=>past(q.t, q.f*schaal, rw - 2))) schaal -= 0.08;
+      let zicht = regels.filter(q=>past(q.t, q.f*schaal, rw - 2));
+      while(zicht.length && zicht.reduce((t,q)=>t + q.f*schaal*1.25, 0) > rh - 2) zicht.pop();
+      const totaal = zicht.reduce((t,q)=>t + q.f*schaal*1.25, 0);
+      let y = ry + rh/2 - totaal/2;
+      zicht.forEach(q=>{ y += q.f*schaal*1.25; tekst(rx + rw/2, y - q.f*schaal*0.3, q.t, {'font-size': q.f*schaal, fill: q.kl}); });
+    });
+    if(restPlek){
+      const cx = X(restPlek.px), cy = Y(restPlek.py);
+      tekst(cx, cy, rest.titel + ' (rest)', {fill:'#555'});
+      tekst(cx, cy + fs*1.15, `${n2(rest.opp)} m²` + (rest.h > 0 ? ` · h ${n2(rest.h)} m` : ''), {'font-size':fs*0.82, fill:'#555'});
+      const st = ruStempelsKort(rest.ru);
+      if(st) tekst(cx, cy + fs*2.3, st, {'font-size':fs*0.9, fill:'#444'});
+    }
+    // gevels: buiten = zwart, buren = grijs gestreept, tegen hoofdgebouw = gestreept zwart
+    const lijnen = { VG:[0,0,K.W,0], AG:[0,K.D,K.W,K.D], LG:[0,0,0,K.D], RG:[K.W,0,K.W,K.D] };
+    Object.entries(lijnen).forEach(([code, [a,b,c,d]])=>{
+      const z = K.zijden[code];
+      const attr = z.soort === 'buren' ? {stroke:'#888', 'stroke-width': dik*1.8, 'stroke-dasharray':'2,2'}
+                 : z.soort === 'intern' ? {stroke:'black', 'stroke-width': dun*2, 'stroke-dasharray':'4,3'}
+                 : {stroke:'black', 'stroke-width': dik};
+      svg.appendChild(svgEl('line', Object.assign({x1:X(a), y1:Y(b), x2:X(c), y2:Y(d)}, attr)));
+    });
+    // labels rondom (straat onder)
+    const k = K.zijden;
+    const naam = c => c + (k[c].soort === 'buren' ? ' (buren)' : k[c].dak ? ' (dakvlak)' : k[c].soort === 'intern' ? ' (hoofdgebouw)' : '');
+    tekst(X(K.W/2), Y(K.D) - fs*0.5, naam('AG'));
+    tekst(X(K.W/2), Y(0) + fs*1.3, naam('VG'));
+    tekst(X(0) - fs*0.4, Y(K.D/2), 'LG', {'text-anchor':'end'});
+    tekst(X(K.W) + fs*0.4, Y(K.D/2), 'RG', {'text-anchor':'start'});
+    tekst(X(0), Y(K.D) - fs*0.5, 'LA', {'text-anchor':'start', 'font-size':fs*0.8, fill:'#666'});
+    tekst(X(K.W), Y(K.D) - fs*0.5, 'RA', {'text-anchor':'end', 'font-size':fs*0.8, fill:'#666'});
+    tekst(X(0), Y(0) + fs*1.3, 'LV', {'text-anchor':'start', 'font-size':fs*0.8, fill:'#666'});
+    tekst(X(K.W), Y(0) + fs*1.3, 'RV', {'text-anchor':'end', 'font-size':fs*0.8, fill:'#666'});
+    tekst(X(K.W/2), Y(0) + fs*2.6, '↑ straat (links/rechts vanaf hier)', {'font-size':fs*0.8, fill:'#666'});
+    if(restLegenda){
+      const st = ruStempelsKort(rest.ru);
+      tekst(X(0), Y(0) + fs*3.9, `Restruimte (wit): ${rest.titel} ${n2(rest.opp)} m²` + (rest.h > 0 ? `, h ${n2(rest.h)} m` : '') + (st ? ' · ' + st : ''), {'text-anchor':'start', 'font-size':fs*0.82, fill:'#555'});
+    }
+    canvasWrap.appendChild(svg);
+    container.appendChild(wrap);
+  });
+}
 
 // ---------- ZWEVEND GEVELKAARTJE ----------
 // Toont tijdens het invoeren van daken, uitbouwen, dakkapellen en ramen/deuren aan welke gevel je werkt,
