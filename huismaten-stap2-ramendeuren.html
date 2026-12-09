@@ -154,6 +154,26 @@
   .rd-blok:not(.dicht) .rd-samenvatting{display:none;}
   .rd-blok.leeg .rd-samenvatting{color:#b5651d;}
   .rd-zon-uitroep{color:#fff;background:#c0392b;font-weight:800;border-radius:50%;width:20px;height:20px;line-height:20px;text-align:center;font-size:0.85rem;flex:0 0 auto;}
+  .ru-tekst{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;font-size:1rem;background:white;}
+  .ru-mini{margin:4px 0 8px;}
+  .ru-info{font-size:0.85rem;line-height:1.5;}
+  .ru-fout{color:#c0392b;font-weight:600;}
+  .ru-let{color:#b5651d;font-size:0.82rem;}
+  .ru-ramen{display:flex;flex-direction:column;gap:4px;}
+  .ru-raam{display:flex;gap:8px;align-items:flex-start;font-size:0.85rem;color:var(--ink);margin:0;line-height:1.35;}
+  .ru-raam input{width:auto;margin-top:2px;flex:0 0 auto;}
+  .ru-raam-ver{opacity:0.7;}
+  .ru-kader{margin-top:16px;}
+  .ru-stempels{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px;}
+  .ru-st{display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:0 10px;border-radius:8px;border:1px solid #d8d2c4;background:#fff;font-size:1rem;font-weight:400;cursor:pointer;}
+  .ru-st b{font-size:0.78rem;}
+  .ru-st.aan{border-width:2px;background:#fdf6e3;}
+  .ru-kadertitel{font-weight:600;margin-bottom:6px;}
+  .ru-tabel{width:100%;border-collapse:collapse;font-size:0.82rem;margin-top:8px;}
+  .ru-tabel th{text-align:left;font-weight:600;color:#6b6555;border-bottom:1px solid var(--line);padding:4px 6px;}
+  .ru-tabel td{border-bottom:1px solid #eee;padding:4px 6px;vertical-align:top;}
+  .ru-tabel .ru-som td{font-weight:600;border-top:1px solid var(--line);}
+  .ru-rij-fout td{color:#c0392b;}
   .rd-sticky{position:sticky;bottom:0;z-index:20;background:white;margin:8px -16px 14px !important;padding:10px 16px;border-top:1px solid var(--line);box-shadow:0 -4px 10px rgba(0,0,0,0.06);}
   .canvas-wrap{
     border:1px solid var(--line);
@@ -340,6 +360,7 @@
   <div class="tab" data-mode="gevelstandaard">Schil</div>
   <div class="tab" data-mode="gevel">Dakkapel e.d.</div>
   <div class="tab" data-mode="ramen">Ramen &amp; deuren</div>
+  <div class="tab" data-mode="ruimtes">Ruimtes</div>
   <div class="tab" data-mode="tekening">Tekening</div>
 </div>
 
@@ -747,6 +768,18 @@
   </div>
   <div id="ramendeuren-waarschuwing"></div>
   <div id="ramendeuren-resultaten"></div>
+</div>
+
+<!-- RUIMTES MODE -->
+<div class="panel" id="panel-ruimtes" style="display:none;">
+  <div style="font-weight:600;margin-bottom:6px;">Ruimtes (indeling per bouwlaag)</div>
+  <p class="hint" style="margin-top:0;">Links en rechts <b>altijd zoals vanaf de straat gezien</b>, ook als je in de tuin staat. Kies een hoek (LV/RV/LA/RA) of gevel; breedte en diepte lopen vanuit die hoek de woning in. Meet binnenmaten van muur tot muur, in cm. Hal of overloop? Kies <i>Restruimte</i>: die rekent de tool zelf uit. Voor de warmteverliesberekening in erkende software — de tool rekent zelf geen warmteverlies.</p>
+  <div id="ruimtes-container"></div>
+  <div class="btn-row rd-sticky">
+    <button class="btn-secondary" id="btn-toevoegen-ruimte">+ Ruimte toevoegen</button>
+    <button class="btn-secondary" id="btn-ru-alles-dicht" style="font-weight:500;">Alles dicht</button>
+  </div>
+  <div id="ruimtes-resultaten"></div>
 </div>
 
 <!-- xlsx-js-style 1.2.0 — ingesloten zodat de Excel-export ook zonder internet werkt -->
@@ -8353,6 +8386,9 @@ function samenvattingRegelsVerzamelen(){
   // ---------- Ramen & deuren (informatief) ----------
   if(typeof ramenDeurenSamenvattingRegels === 'function') ramenDeurenSamenvattingRegels(regels);
 
+  // ---------- Ruimtes (indeling t.b.v. warmteverlies) ----------
+  if(typeof ruimtesSamenvattingRegels === 'function') ruimtesSamenvattingRegels(regels);
+
   // ---------- Totalen schil (één blok aan het eind, niet meer tussen de lijsten) ----------
   kop('Schil — totalen');
   totaalBlok.forEach(([t, v, kl])=> sub(t, v, kl));
@@ -9223,6 +9259,8 @@ function verzamelInvoerData(){
     if(veldWaarde('rd-type-'+rd.id)==='dakkoepel') push('RaamDeur', i+1, 'koepelop', rdKoepelOpNaarExcel(veldWaarde('rd-koepelop-'+rd.id)));
   });
 
+  if(typeof ruimtesNaarInvoer === 'function') ruimtesNaarInvoer(push);
+
   [...UITGEZET.entries()].forEach(([vlak, reden], i)=>{ push('Uitgezet', i+1, 'vlak', vlak); push('Uitgezet', i+1, 'reden', reden); });
   [...GEKOPIEERD.entries()].forEach(([sleutel, tijd], i)=>{ push('Gekopieerd', i+1, 'regel', sleutel); push('Gekopieerd', i+1, 'tijd', tijd); });
   return rows;
@@ -9409,6 +9447,9 @@ function vulInvoerDataIn(rows){
     verversRamenDeurenOpties();
     rdKlapAlles(false);   // na inlezen: overzichtelijke lijst van korte regels
     onRamenDeurenWijziging();
+
+    // 3c. Ruimtes (verdiepingen, uitbouwen en ramen bestaan hier al)
+    if(typeof ruimtesUitInvoer === 'function') ruimtesUitInvoer(groepen);
 
     // 4. Overige gevel- en dakvelden
     veldZettenOokLeeg('gs-hellingshoek', V.hellingshoek);
@@ -9771,6 +9812,812 @@ async function verwerkExcelBestand(file){
 
 
 
+// ============================================================
+// RUIMTES — indeling per bouwlaag (voorbereiding warmteverliesberekening per ruimte)
+// ------------------------------------------------------------
+// Afspraak (9-12-2026): links/rechts ALTIJD zoals vanaf de straat gezien, ook als je in de tuin staat.
+// Nulpunt = hoek linksvoor (LV). x = breedte (links → rechts, evenwijdig aan de voorgevel),
+// y = diepte (voor → achter). Elke ruimte is een rechthoek binnen de vloer van zijn bouwlaag
+// (of binnen een uitbouw). Plaatsing:
+//   hoek  — LV / RV / LA / RA + breedte + diepte (de maten lopen vanuit die hoek de woning in)
+//   gevel — VG/AG: afstand vanaf de linkergevel; LG/RG: afstand vanaf de voorgevel
+//   vrij  — afstand vanaf linkergevel + afstand vanaf voorgevel (binnenliggende ruimte)
+//   rest  — wat overblijft op die bouwlaag (hal, overloop): oppervlakte en gevels rekent de tool zelf
+// De tool rekent zelf niet aan warmteverlies: hij legt de ruimtes vast (oppervlakte, hoogte,
+// grenzende gevels, ramen) als invoer voor erkende warmteverliessoftware.
+// ============================================================
+let ruimtes = [];            // [{id, naam, hoogteHandmatig, ramen:Set(rdId)}]
+let volgendRuimteId = 1;
+const ruimtesContainer = document.getElementById('ruimtes-container');
+const RU_TOL = 0.10;         // m — wand telt als "raakt de gevel" binnen 10 cm
+const RU_MIN_REST = 0.30;    // m — kortere stukjes gevel bij een restruimte negeren (binnenwanden)
+
+const RU_FUNCTIES = [
+  ['woonkamer','Woonkamer'], ['keuken','Keuken'], ['woonkeuken','Woonkamer + keuken'],
+  ['slaapkamer','Slaapkamer'], ['badkamer','Badkamer'], ['toilet','Toilet'],
+  ['hal','Hal / entree'], ['overloop','Overloop'], ['werkkamer','Werkkamer'],
+  ['berging','Berging (binnen)'], ['zolder','Zolderruimte'], ['techniek','Techniek / meterkast'],
+  ['overig','Overig']
+];
+const RU_FUNCTIE_NAAM = Object.fromEntries(RU_FUNCTIES);
+const RU_KLEUR = { woonkamer:'#dce9f7', keuken:'#fbe3cf', woonkeuken:'#e6e0f5', slaapkamer:'#dff2e3', badkamer:'#d6f0f2',
+  toilet:'#d6f0f2', hal:'#efece4', overloop:'#efece4', werkkamer:'#f7f0cf', berging:'#ececec', zolder:'#f3e6ee',
+  techniek:'#ececec', overig:'#f1f1f1' };
+// Dezelfde stempels als in de schets-pop-up (keuken, badkamer, cv-ketel, boiler, WTW, lichtkoepel)
+const RU_STEMPELS = {
+  k:   { ico:'🍳', a:'K',   n:'keuken',                 c:'#b5482a' },
+  b:   { ico:'🛁', a:'B',   n:'badkamer',               c:'#1f4e9c' },
+  cv:  { ico:'🔥', a:'CV',  n:'cv-ketel',               c:'#c0392b' },
+  bo:  { ico:'💧', a:'BO',  n:'boiler',                 c:'#2f8fbf' },
+  wtw: { ico:'🌀', a:'WTW', n:'wtw / mech. ventilatie', c:'#3aa776' },
+  kp:  { ico:null, a:'KP',  n:'lichtkoepel',            c:'#7d4ea3' }
+};
+const RU_STEMPEL_STANDAARD = { keuken:['k'], woonkeuken:['k'], badkamer:['b'] };
+function ruStempelIcoHtml(k){
+  const st = RU_STEMPELS[k];
+  return st.ico ? st.ico : `<svg viewBox="0 0 30 22" style="display:block;width:18px;height:14px;flex:0 0 18px"><path d="M2 18h26M5 18a10 10 0 0 1 20 0" fill="none" stroke="${st.c}" stroke-width="3" stroke-linecap="round"/></svg>`;
+}
+function ruStempelsTekst(ru, metIcoon){
+  return Object.keys(RU_STEMPELS).filter(k=>ru.stempels.has(k)).map(k=> metIcoon && RU_STEMPELS[k].ico ? RU_STEMPELS[k].ico + ' ' + RU_STEMPELS[k].n : RU_STEMPELS[k].n).join(', ');
+}
+const RU_HOEKEN = { LV:'Linksvoor (LV)', RV:'Rechtsvoor (RV)', LA:'Linksachter (LA)', RA:'Rechtsachter (RA)' };
+const RU_WIJZEN = { hoek:'In een hoek', gevel:'Langs één gevel', vrij:'Binnenin (twee afstanden)', rest:'Restruimte (wat overblijft)' };
+
+// Labels die meedraaien met de gekozen hoek/gevel, zodat altijd duidelijk is welke kant een maat op loopt.
+function ruLabels(wijze, hoek, gevel){
+  const R = '→ naar rechts', L = '← naar links', A = '↑ naar achteren', S = '↓ naar de straat';
+  if(wijze === 'hoek'){
+    return { b: 'Breedte ' + (hoek==='RV'||hoek==='RA' ? L : R), d: 'Diepte ' + (hoek==='LA'||hoek==='RA' ? S : A) };
+  }
+  if(wijze === 'gevel'){
+    if(gevel === 'VG') return { a:'Afstand vanaf linkergevel →', b:'Breedte ' + R, d:'Diepte ' + A };
+    if(gevel === 'AG') return { a:'Afstand vanaf linkergevel →', b:'Breedte ' + R, d:'Diepte ' + S };
+    if(gevel === 'LG') return { a:'Afstand vanaf voorgevel ↑', b:'Breedte ' + R + ' (de kamer in)', d:'Diepte ' + A };
+    return { a:'Afstand vanaf voorgevel ↑', b:'Breedte ' + L + ' (de kamer in)', d:'Diepte ' + A };
+  }
+  if(wijze === 'vrij') return { a:'Afstand vanaf linkergevel →', a2:'Afstand vanaf voorgevel ↑', b:'Breedte ' + R, d:'Diepte ' + A };
+  return {};
+}
+
+// ---------- Opties ----------
+function ruLaagOpties(){ return ramenDeurenVerdiepingOpties(); }   // bg, ev-<id>, zolder
+function ruPlaatsOpties(){
+  const o = [{value:'hoofd', label:'Hoofdgebouw'}];
+  uitbouwen.forEach(u=>{
+    const G = document.getElementById('ub-gevel-'+u.id)?.value || 'VG';
+    o.push({value:'ub:'+u.id, label:`${u.naam} (${GEVEL_LABELS[G] || G})`});
+  });
+  return o;
+}
+function ruLaagNaam(waarde){ return ramenDeurenVerdiepingLabel(waarde); }
+function ruLaagKort(waarde){ return rdVerdiepingKort(waarde); }
+function ruOptiesHtml(arr, huidig){ return arr.map(o=>`<option value="${o.value}"${o.value===huidig?' selected':''}>${o.label}</option>`).join(''); }
+
+function ruVerversOpties(){
+  const lagen = ruLaagOpties(), plaatsen = ruPlaatsOpties();
+  ruimtes.forEach(ru=>{
+    [['ru-laag-', lagen], ['ru-plaats-', plaatsen]].forEach(([pre, arr])=>{
+      const sel = document.getElementById(pre + ru.id);
+      if(!sel) return;
+      const oud = sel.value;
+      sel.innerHTML = ruOptiesHtml(arr, oud);
+      if(arr.some(o=>o.value===oud)) sel.value = oud;
+      else { sel.value = arr[0].value; ru.waarschuwVervallen = true; }
+    });
+  });
+}
+
+// ---------- Kader (de rechthoek waarbinnen een ruimte ligt) ----------
+// Geeft {W, D, naam, zijden:{VG,AG,LG,RG}} terug; zijde = {soort:'buiten'|'buren'|'intern', code, tekst}
+function ruLaagMaten(laag){
+  if(laag === 'bg') return { W: veldGetal('vloer-lengte'), D: veldGetal('vloer-breedte') };
+  if(laag === RD_VERDIEPING_ZOLDER){
+    const top = extraVerdiepingen.length ? extraVerdiepingen[extraVerdiepingen.length-1].id : null;
+    return top ? ruLaagMaten('ev-'+top) : ruLaagMaten('bg');
+  }
+  const id = String(laag).replace(/^ev-/, '');
+  const W = veldGetal('ev-breedte-'+id), D = veldGetal('ev-diepte-'+id);
+  if(W > 0 && D > 0) return {W, D};
+  return ruLaagMaten('bg');
+}
+function ruLaagIndex(laag){
+  if(laag === 'bg') return 0;
+  if(laag === RD_VERDIEPING_ZOLDER) return extraVerdiepingen.length + 1;
+  const i = extraVerdiepingen.findIndex(v=>'ev-'+v.id === laag);
+  return i < 0 ? 0 : i + 1;
+}
+function ruBuurZijden(){
+  const type = document.getElementById('gs-type')?.value || 'vrijstaand';
+  if(type === 'tussenwoning') return ['LG','RG'];
+  if(type === 'halfvrijstaand') return [(document.getElementById('gs-buurzijde')?.value || 'links') === 'rechts' ? 'RG' : 'LG'];
+  return [];
+}
+function ruKader(laag, plaats){
+  if(plaats && plaats.startsWith('ub:')){
+    const id = +plaats.slice(3);
+    const u = uitbouwen.find(x=>x.id===id);
+    if(!u) return null;
+    const d = berekenUitbouwData(u);
+    if(!(d.breedte > 0) || !(d.diepte > 0)) return { fout:`${u.naam}: breedte en diepte nog invullen` };
+    const G = d.gevel;
+    const W = (G==='VG'||G==='AG') ? d.breedte : d.diepte;
+    const D = (G==='VG'||G==='AG') ? d.diepte : d.breedte;
+    const tegenHuis = {VG:'AG', AG:'VG', LG:'RG', RG:'LG'}[G];
+    const zijden = {};
+    const buren = ruBuurZijden();
+    ['VG','AG','LG','RG'].forEach(c=>{
+      if(c === tegenHuis) zijden[c] = {soort:'intern', code:c, tekst:'grenst aan het hoofdgebouw'};
+      else if(d.hoek === c && buren.includes(c)) zijden[c] = {soort:'buiten', code:c, tekst:'in lijn met de buurwoning — controleer of hier een buur-uitbouw tegenaan staat', check:true};
+      else zijden[c] = {soort:'buiten', code:c, tekst:'buitengevel uitbouw'};
+    });
+    const laagIdx = ruLaagIndex(laag);
+    const extra = [];
+    if(d.buiten) extra.push(`${u.naam} ligt buiten de thermische zone (${d.zoneNaam}) — hoort meestal niet bij de verwarmde ruimtes.`);
+    if(laagIdx >= (d.lagen || 1)) extra.push(`${u.naam} heeft ${d.lagen || 1} bouwla${(d.lagen||1)===1?'ag':'gen'}; deze ruimte staat op ${ruLaagNaam(laag).toLowerCase()}.`);
+    return { W, D, naam:u.naam, zijden, uitbouw:d, extra };
+  }
+  const m = ruLaagMaten(laag);
+  if(!(m.W > 0) || !(m.D > 0)) return { fout:'Vul eerst de vloermaten van deze bouwlaag in (Woonoppervlakte-tab)' };
+  const buren = ruBuurZijden();
+  const zijden = {};
+  const laagIdx = ruLaagIndex(laag);
+  const ubHier = alleUitbouwData().filter(d=>d.geldig && laagIdx < (d.lagen || 1) && laag !== RD_VERDIEPING_ZOLDER);
+  ['VG','AG','LG','RG'].forEach(c=>{
+    if(buren.includes(c)){
+      const st = zijState[c==='LG' ? 'links' : 'rechts'];
+      zijden[c] = {soort:'buren', code:c, tekst: st && st.volledig === false ? 'buurwoning (deels vrij — controleer)' : 'buurwoning'};
+    } else {
+      zijden[c] = {soort:'buiten', code:c, tekst:'buitengevel'};
+    }
+    const ub = ubHier.filter(d=>d.gevel===c);
+    if(ub.length) zijden[c].uitbouw = ub.map(d=>d.naam).join(', ');
+  });
+  if(laag === RD_VERDIEPING_ZOLDER){
+    const dt = huidigDaktype();
+    const schuin = dt === 'schilddak' ? ['VG','AG','LG','RG'] : (isProfielDak(dt) || dt === 'mansarde') ? Object.values(dakvlakGevelCodes()) : [];
+    ['VG','AG','LG','RG'].forEach(c=>{
+      if(zijden[c].soort === 'buren') return;
+      if(schuin.includes(c)){ zijden[c].tekst = 'dakvlak (schuin)'; zijden[c].dak = true; }
+      else zijden[c].tekst = 'kopgevel';
+    });
+  }
+  return { W:m.W, D:m.D, naam: ruLaagNaam(laag), zijden };
+}
+
+// ---------- Eén ruimte uitrekenen ----------
+function ruLees(ru){
+  const g = id => document.getElementById(id + ru.id);
+  const getal = id => { const v = parseFloat(String(g(id)?.value ?? '').replace(',', '.')); return isNaN(v) ? NaN : v; };
+  return {
+    naam: (g('ru-naam-')?.value || '').trim(),
+    functie: g('ru-functie-')?.value || 'overig',
+    laag: g('ru-laag-')?.value || 'bg',
+    plaats: g('ru-plaats-')?.value || 'hoofd',
+    wijze: g('ru-wijze-')?.value || 'hoek',
+    hoek: g('ru-hoek-')?.value || 'LV',
+    gevel: g('ru-gevel-')?.value || 'VG',
+    a: getal('ru-afstand-'), a2: getal('ru-afstand2-'),
+    b: getal('ru-breedte-'), d: getal('ru-diepte-'),
+    h: getal('ru-hoogte-')
+  };
+}
+function ruRechthoek(inv, K){
+  const {W, D} = K, b = inv.b, d = inv.d;
+  if(!(b > 0) || !(d > 0)) return null;
+  const a = inv.a > 0 ? inv.a : 0, a2 = inv.a2 > 0 ? inv.a2 : 0;
+  let x0, y0;
+  if(inv.wijze === 'hoek'){
+    x0 = (inv.hoek==='RV' || inv.hoek==='RA') ? W - b : 0;
+    y0 = (inv.hoek==='LA' || inv.hoek==='RA') ? D - d : 0;
+  } else if(inv.wijze === 'gevel'){
+    if(inv.gevel === 'VG'){ x0 = a; y0 = 0; }
+    else if(inv.gevel === 'AG'){ x0 = a; y0 = D - d; }
+    else if(inv.gevel === 'LG'){ x0 = 0; y0 = a; }
+    else { x0 = W - b; y0 = a; }
+  } else { x0 = a; y0 = a2; }
+  return {x0, y0, x1: x0 + b, y1: y0 + d};
+}
+// Welke kaderzijden raakt een rechthoek, en over welk stuk (interval langs die zijde)?
+function ruZijdeStukken(r, K){
+  const s = [];
+  if(r.y0 <= RU_TOL) s.push({code:'VG', van:r.x0, tot:r.x1});
+  if(r.y1 >= K.D - RU_TOL) s.push({code:'AG', van:r.x0, tot:r.x1});
+  if(r.x0 <= RU_TOL) s.push({code:'LG', van:r.y0, tot:r.y1});
+  if(r.x1 >= K.W - RU_TOL) s.push({code:'RG', van:r.y0, tot:r.y1});
+  const lengte = c => c==='VG'||c==='AG' ? K.W : K.D;
+  return s.map(x=>({code:x.code, van:Math.max(0, x.van), tot:Math.min(lengte(x.code), x.tot)})).filter(x=>x.tot - x.van > 0.01);
+}
+function ruIntervalAftrekken(totaal, stukken){
+  let vrij = [[0, totaal]];
+  stukken.forEach(([a, b])=>{
+    const nieuw = [];
+    vrij.forEach(([v, t])=>{
+      if(b <= v || a >= t){ nieuw.push([v, t]); return; }
+      if(a > v) nieuw.push([v, a]);
+      if(b < t) nieuw.push([b, t]);
+    });
+    vrij = nieuw;
+  });
+  return vrij.filter(([v, t])=>t - v >= RU_MIN_REST);
+}
+function ruHoogteAuto(laag){
+  if(laag === RD_VERDIEPING_ZOLDER) return NaN;
+  return getVerdiepingshoogte(laag === 'bg' ? 'bg' : String(laag).replace(/^ev-/, '')) || NaN;
+}
+
+// Alles in één keer: ruimtes per kader, met restruimtes en controles.
+function ruBereken(){
+  const lijst = ruimtes.map(ru=>{
+    const inv = ruLees(ru);
+    const K = ruKader(inv.laag, inv.plaats);
+    const titel = inv.naam || RU_FUNCTIE_NAAM[inv.functie] || 'Ruimte';
+    const res = {id:ru.id, ru, inv, K, titel, sleutel: inv.laag + '|' + inv.plaats, meldingen:[], fouten:[]};
+    if(!K || K.fout){ res.fouten.push(K ? K.fout : 'onbekende plaats'); return res; }
+    (K.extra || []).forEach(t=>res.meldingen.push(t));
+    const hAuto = ruHoogteAuto(inv.laag);
+    res.hAuto = hAuto;
+    res.h = inv.h > 0 ? inv.h : hAuto;
+    if(inv.wijze === 'rest') return res;
+    const r = ruRechthoek(inv, K);
+    if(!r){ res.fouten.push('breedte en diepte nog invullen'); return res; }
+    res.r = r;
+    res.opp = (r.x1 - r.x0) * (r.y1 - r.y0);
+    const buiten = [];
+    if(r.x0 < -RU_TOL) buiten.push(`${n2(-r.x0)} m voorbij de linkergevel`);
+    if(r.x1 > K.W + RU_TOL) buiten.push(`${n2(r.x1 - K.W)} m voorbij de rechtergevel`);
+    if(r.y0 < -RU_TOL) buiten.push(`${n2(-r.y0)} m voorbij de voorgevel`);
+    if(r.y1 > K.D + RU_TOL) buiten.push(`${n2(r.y1 - K.D)} m voorbij de achtergevel`);
+    if(buiten.length) res.fouten.push('steekt ' + buiten.join(' en ') + ` uit (vloer is ${n2(K.W)} × ${n2(K.D)} m)`);
+    res.stukken = ruZijdeStukken(r, K);
+    return res;
+  });
+
+  // Per kader: overlap, restruimte, totaal
+  const kaders = {};
+  lijst.forEach(x=>{ (kaders[x.sleutel] = kaders[x.sleutel] || []).push(x); });
+  Object.values(kaders).forEach(groep=>{
+    const K = groep[0].K;
+    if(!K || K.fout) return;
+    const vast = groep.filter(x=>x.r && x.inv.wijze !== 'rest');
+    for(let i=0;i<vast.length;i++) for(let j=i+1;j<vast.length;j++){
+      const p = vast[i].r, q = vast[j].r;
+      const ox = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0), oy = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0);
+      if(ox > 0.05 && oy > 0.05){
+        vast[i].fouten.push(`overlapt ${n2(ox*oy)} m² met ${vast[j].titel}`);
+        vast[j].fouten.push(`overlapt ${n2(ox*oy)} m² met ${vast[i].titel}`);
+      }
+    }
+    const rest = groep.filter(x=>x.inv.wijze === 'rest');
+    const somVast = vast.reduce((s,x)=>s + x.opp, 0);
+    rest.forEach((x, i)=>{
+      if(i > 0){ x.fouten.push('er is al een restruimte op deze bouwlaag — maar één restruimte per bouwlaag'); return; }
+      x.opp = Math.max(K.W * K.D - somVast, 0);
+      x.isRest = true;
+      x.stukken = [];
+      ['VG','AG','LG','RG'].forEach(code=>{
+        const lengte = (code==='VG'||code==='AG') ? K.W : K.D;
+        const bezet = [];
+        vast.forEach(v=> (v.stukken || []).filter(s=>s.code===code).forEach(s=>bezet.push([s.van, s.tot])));
+        ruIntervalAftrekken(lengte, bezet).forEach(([van, tot])=> x.stukken.push({code, van, tot}));
+      });
+      x.meldingen.push('oppervlakte = vloer − overige ruimtes (binnenwanden tellen dus mee bij de restruimte)');
+    });
+    const somAlles = groep.reduce((s,x)=>s + (x.opp || 0), 0);
+    groep.kaderInfo = {K, vloer: K.W * K.D, somVast, somAlles};
+    groep.forEach(x=>{ x.kaderInfo = groep.kaderInfo; });
+  });
+
+  // Gevels samenvatten + ramen + boven/onder
+  const geldigeRamen = new Map(alleRamenDeurenData().map(d=>[d.id, d]));
+  lijst.forEach(x=>{
+    if(!x.K || x.K.fout) return;
+    const perCode = {};
+    (x.stukken || []).forEach(s=>{ perCode[s.code] = (perCode[s.code] || 0) + (s.tot - s.van); });
+    x.gevels = Object.entries(perCode).map(([code, lengte])=>{
+      const z = x.K.zijden[code];
+      return {code, lengte, soort:z.soort, tekst:z.tekst, uitbouw:z.uitbouw, dak:z.dak, check:z.check, opp: x.h > 0 ? lengte * x.h : null};
+    });
+    x.gevels.forEach(gv=>{
+      if(gv.check) x.meldingen.push(`${GEVEL_LABELS[gv.code]}: ${gv.tekst}`);
+      if(gv.uitbouw && gv.soort === 'buiten') x.meldingen.push(`op de ${GEVEL_LABELS[gv.code]} zit op deze bouwlaag ${gv.uitbouw} — controleer of deze wand (deels) aan de uitbouw grenst`);
+    });
+    x.ramen = [...x.ru.ramen].map(id=>geldigeRamen.get(id)).filter(Boolean);
+    x.raamOpp = x.ramen.reduce((s,d)=>s + (d.geldig ? (d.raamOpp + d.deurOpp + d.paneelOpp) : 0), 0);
+    // boven / onder (globaal, ter controle)
+    const idx = ruLaagIndex(x.inv.laag);
+    const isUb = x.inv.plaats !== 'hoofd';
+    const nLagen = extraVerdiepingen.length + 1;
+    const dt = huidigDaktype();
+    x.onder = idx === 0 ? 'begane grondvloer' : 'ruimte eronder';
+    if(x.inv.laag === RD_VERDIEPING_ZOLDER) x.boven = 'dak (schuin)';
+    else if(isUb) x.boven = (idx >= ((x.K.uitbouw && x.K.uitbouw.lagen) || 1) - 1) ? 'dak uitbouw' : 'ruimte erboven';
+    else if(idx < nLagen - 1) x.boven = 'ruimte erboven';
+    else x.boven = (dt === 'plat' || dt === 'geen') ? 'plat dak' : (heeftZolder() ? 'zoldervloer' : 'dak (schuin)');
+    if(x.inv.laag === RD_VERDIEPING_ZOLDER && !(x.inv.h > 0)) x.meldingen.push('zolder: vul zelf een (gemiddelde) hoogte in — de dakhelling bepaalt de hoogte');
+  });
+  return { lijst, kaders };
+}
+
+// ---------- Tekening (mini-plattegrond, straat onderaan) ----------
+// Stempel-iconen als rijtje in de plattegrond (emoji, of getekend koepeltje)
+function ruStempelsSvg(ru, cx, cy, rw, rh){
+  const ks = Object.keys(RU_STEMPELS).filter(k=>ru.stempels.has(k));
+  if(!ks.length || rw < 22 || rh < 22) return '';
+  const fs = 13, stap = 18, x0 = cx - (ks.length - 1) * stap / 2;
+  return ks.map((k, i)=>{
+    const st = RU_STEMPELS[k], x = x0 + i * stap;
+    if(st.ico) return `<text x="${x.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" font-size="${fs}"><title>${st.n}</title>${st.ico}</text>`;
+    return `<g transform="translate(${(x-8).toFixed(1)},${(cy-11).toFixed(1)}) scale(0.55)"><title>${st.n}</title><path d="M2 18h26M5 18a10 10 0 0 1 20 0" fill="none" stroke="${st.c}" stroke-width="3" stroke-linecap="round"/></g>`;
+  }).join('');
+}
+function ruEsc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function ruSvg(groep, K, accentId, maxPx, maxHoogte){
+  const marge = 34, pad = 20;
+  const s = Math.min((maxPx - 2*marge) / K.W, (maxHoogte || 330) / K.D, 70);
+  const w = K.W * s, h = K.D * s;
+  const VW = w + 2*marge, VH = h + 2*marge + pad;
+  const X = x => marge + x * s, Y = y => marge + (K.D - y) * s;   // y omhoog = naar achteren
+  let o = `<svg viewBox="0 0 ${VW.toFixed(1)} ${VH.toFixed(1)}" width="100%" style="width:100%;max-width:${Math.round(VW)}px;height:auto;display:block;background:white;" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">`;
+  o += `<rect x="${X(0)}" y="${Y(K.D)}" width="${w}" height="${h}" fill="#fafaf7" stroke="none"/>`;
+  // ruimtes
+  groep.filter(x=>x.r).forEach(x=>{
+    const r = x.r, fout = x.fouten.length > 0, accent = x.id === accentId;
+    const fill = RU_KLEUR[x.inv.functie] || '#eee';
+    o += `<rect x="${X(r.x0).toFixed(1)}" y="${Y(r.y1).toFixed(1)}" width="${((r.x1-r.x0)*s).toFixed(1)}" height="${((r.y1-r.y0)*s).toFixed(1)}" fill="${fill}" fill-opacity="${accentId==null||accent?1:0.55}" stroke="${fout?'#c0392b':(accent?'#1d2520':'#8a8470')}" stroke-width="${accent?2.2:1}"${fout?' stroke-dasharray="4 2"':''}/>`;
+    const cx = X((r.x0+r.x1)/2), cy = Y((r.y0+r.y1)/2), rw = (r.x1-r.x0)*s, rh = (r.y1-r.y0)*s;
+    if(rw > 34 && rh > 18){
+      const fs = Math.max(9, Math.min(14, rw / Math.max(5, x.titel.length) * 1.7));
+      o += `<text x="${cx.toFixed(1)}" y="${(cy - (rh>32?3:-4)).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" fill="#1d2520" font-weight="${accent?700:500}">${ruEsc(x.titel)}</text>`;
+      if(rh > 32) o += `<text x="${cx.toFixed(1)}" y="${(cy + fs).toFixed(1)}" text-anchor="middle" font-size="${(fs*0.85).toFixed(1)}" fill="#6b6555">${n2(x.opp)} m²</text>`;
+    }
+    o += ruStempelsSvg(x.ru, cx, cy + (rh > 32 ? 2.3 : 1.2) * Math.max(9, Math.min(14, rw / Math.max(5, x.titel.length) * 1.7)), rw, rh);
+  });
+  // restruimte: naam op het punt dat het verst van de andere ruimtes en de gevels af ligt
+  const rest = groep.find(x=>x.isRest && x.opp > 0.5);
+  if(rest){
+    const vast = groep.filter(x=>x.r);
+    let best = null;
+    for(let i=1;i<24;i++) for(let j=1;j<24;j++){
+      const px = K.W*i/24, py = K.D*j/24;
+      if(vast.some(x=>px>x.r.x0 && px<x.r.x1 && py>x.r.y0 && py<x.r.y1)) continue;
+      let afst = Math.min(px, K.W-px, py, K.D-py);
+      vast.forEach(x=>{ const dx = Math.max(x.r.x0-px, 0, px-x.r.x1), dy = Math.max(x.r.y0-py, 0, py-x.r.y1); afst = Math.min(afst, Math.hypot(dx, dy)); });
+      if(!best || afst > best.afst) best = {px, py, afst};
+    }
+    if(best){
+      o += `<text x="${X(best.px).toFixed(1)}" y="${Y(best.py).toFixed(1)}" text-anchor="middle" font-size="11" font-style="italic" fill="#6b6555"${rest.id===accentId?' font-weight="700"':''}>${ruEsc(rest.titel)}</text>`;
+      o += `<text x="${X(best.px).toFixed(1)}" y="${(Y(best.py)+12).toFixed(1)}" text-anchor="middle" font-size="9.5" font-style="italic" fill="#8a8470">rest ${n2(rest.opp)} m²</text>`;
+      o += ruStempelsSvg(rest.ru, X(best.px), Y(best.py) + 28, 999, 999);
+    }
+  }
+  // gevels: buiten = zwart, buren = grijs gestreept, intern (tegen hoofdgebouw) = gestippeld
+  const lijnen = { VG:[0,0,K.W,0], AG:[0,K.D,K.W,K.D], LG:[0,0,0,K.D], RG:[K.W,0,K.W,K.D] };
+  Object.entries(lijnen).forEach(([code, [a,b,c,d]])=>{
+    const z = K.zijden[code];
+    const st = z.soort === 'buren' ? 'stroke="#9a9a9a" stroke-width="5" stroke-dasharray="2 3"' : z.soort === 'intern' ? 'stroke="#1d2520" stroke-width="1.5" stroke-dasharray="5 4"' : 'stroke="#1d2520" stroke-width="2.5"';
+    o += `<line x1="${X(a)}" y1="${Y(b)}" x2="${X(c)}" y2="${Y(d)}" ${st}/>`;
+  });
+  // labels
+  const lab = (x, y, t, anchor, kleur, fs, gewicht) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}" font-size="${fs||11}" fill="${kleur||'#6b6555'}"${gewicht?` font-weight="${gewicht}"`:''}>${t}</text>`;
+  o += lab(X(K.W/2), Y(K.D) - 8, 'AG', 'middle', '#1d2520', 12, 700);
+  o += lab(X(K.W/2), Y(0) + 16, 'VG', 'middle', '#1d2520', 12, 700);
+  o += lab(X(0) - 7, Y(K.D/2) + 4, 'LG', 'end', '#1d2520', 12, 700);
+  o += lab(X(K.W) + 7, Y(K.D/2) + 4, 'RG', 'start', '#1d2520', 12, 700);
+  o += lab(X(0), Y(K.D) - 8, 'LA', 'start'); o += lab(X(K.W), Y(K.D) - 8, 'RA', 'end');
+  o += lab(X(0), Y(0) + 15, 'LV', 'start'); o += lab(X(K.W), Y(0) + 15, 'RV', 'end');
+  o += `<circle cx="${X(0)}" cy="${Y(0)}" r="3" fill="#c0392b"/>`;
+  o += lab(X(K.W/2), VH - 6, '▲ straat (links/rechts vanaf hier)', 'middle', '#8a8470', 10.5);
+  return o + '</svg>';
+}
+
+// ---------- Kaart (UI per ruimte) ----------
+function ruRamenKandidaten(x){
+  // ramen op dezelfde bouwlaag en hetzelfde onderdeel (hoofdgebouw / deze uitbouw)
+  const inv = x.inv;
+  return alleRamenDeurenData().filter(d=>{
+    if(d.type === 'dakkoepel'){
+      return inv.plaats === 'hoofd' ? d.koepelOp === 'hoofd' : d.koepelOp === inv.plaats;
+    }
+    if(d.verdieping !== inv.laag) return false;
+    if(inv.plaats === 'hoofd') return !d.plaatsInfo;
+    return d.plaatsInfo && d.plaatsInfo.soort === 'ub' && ('ub:' + d.plaatsInfo.id) === inv.plaats;
+  });
+}
+function ruRaamCodes(x){ return new Set((x.gevels || []).map(g=>g.code)); }
+
+function ruRenderRamenKeuze(x){
+  const el = document.getElementById('ru-ramen-' + x.id);
+  if(!el) return;
+  const kand = ruRamenKandidaten(x);
+  const codes = ruRaamCodes(x);
+  const bijAnder = new Map();
+  ruimtes.forEach(r=>{ if(r.id !== x.id) r.ramen.forEach(id=>bijAnder.set(id, r)); });
+  if(!kand.length){ el.innerHTML = '<p class="hint" style="margin:0;">Geen ramen/deuren op deze bouwlaag ingevoerd (tab Ramen &amp; deuren).</p>'; return; }
+  // eerst de ramen op een gevel die deze ruimte raakt
+  kand.sort((a,b)=> (codes.has(b.gevelKey) - codes.has(a.gevelKey)));
+  el.innerHTML = kand.map(d=>{
+    const aan = x.ru.ramen.has(d.id);
+    const ander = bijAnder.get(d.id);
+    const past = codes.has(d.gevelKey) || d.type === 'dakkoepel';
+    const sam = rdSamenvattingTekst(ramenDeuren.find(r=>r.id===d.id) || {id:d.id}).tekst;
+    const anderTekst = ander ? ` <span style="color:#b5651d;">(nu bij ${ruEsc(ruTitel(ander))})</span>` : '';
+    const nietPast = !past ? ' <span style="color:#8a8470;">— gevel raakt deze ruimte niet</span>' : '';
+    return `<label class="ru-raam${past?'':' ru-raam-ver'}"><input type="checkbox" data-ruid="${x.id}" data-rdid="${d.id}"${aan?' checked':''}> <b>${ruEsc(d.naam)}</b> · ${ruEsc(sam)}${anderTekst}${nietPast}</label>`;
+  }).join('');
+}
+function ruTitel(ru){
+  const naam = (document.getElementById('ru-naam-'+ru.id)?.value || '').trim();
+  return naam || RU_FUNCTIE_NAAM[document.getElementById('ru-functie-'+ru.id)?.value] || 'Ruimte';
+}
+
+function ruToggleVelden(ru){
+  const inv = ruLees(ru);
+  const toon = (id, aan) => { const e = document.getElementById(id + ru.id); if(e) e.style.display = aan ? '' : 'none'; };
+  toon('ru-hoekwrap-', inv.wijze === 'hoek');
+  toon('ru-gevelwrap-', inv.wijze === 'gevel');
+  toon('ru-afstandwrap-', inv.wijze === 'gevel' || inv.wijze === 'vrij');
+  toon('ru-afstand2wrap-', inv.wijze === 'vrij');
+  toon('ru-matenrij-', inv.wijze !== 'rest');
+  toon('ru-resthint-', inv.wijze === 'rest');
+  const L = ruLabels(inv.wijze, inv.hoek, inv.gevel);
+  const zet = (id, t) => { const e = document.getElementById(id + ru.id); if(e && t) e.textContent = t + ' (cm)'; };
+  zet('ru-afstandlabel-', L.a);
+  zet('ru-afstand2label-', L.a2);
+  zet('ru-breedtelabel-', L.b);
+  zet('ru-dieptelabel-', L.d);
+}
+
+function voegRuimteToe(kopieerVan){
+  const id = volgendRuimteId++;
+  const ru = {id, ramen:new Set(), stempels:new Set(), stempelsGekozen:false};
+  ruimtes.push(ru);
+  const lagen = ruLaagOpties(), plaatsen = ruPlaatsOpties();
+  const functieHtml = RU_FUNCTIES.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  const hoekHtml = Object.entries(RU_HOEKEN).map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  const wijzeHtml = Object.entries(RU_WIJZEN).map(([v,l])=>`<option value="${v}">${l}</option>`).join('');
+  const gevelHtml = ['VG','AG','LG','RG'].map(c=>`<option value="${c}">${GEVEL_NAAM[c]} (${c})</option>`).join('');
+  const blok = document.createElement('div');
+  blok.className = 'panel rd-blok ru-blok';
+  blok.id = 'ru-blok-' + id;
+  blok.style.background = '#fbfaf6';
+  blok.style.marginTop = '10px';
+  blok.innerHTML = `
+    <div class="rd-kop" id="ru-kop-${id}" title="Tik om open of dicht te klappen">
+      <span class="rd-pijl">▾</span>
+      <div style="font-weight:600;white-space:nowrap;" id="ru-titel-${id}">Ruimte</div>
+      <span class="rd-zon-uitroep" id="ru-kopuitroep-${id}" title="Controleer deze ruimte" style="display:none;">!</span>
+      <div class="rd-samenvatting" id="ru-sam-${id}"></div>
+      <button class="btn-secondary" data-ruverwijder="${id}" style="padding:4px 10px;font-size:0.78rem;margin-left:auto;flex:0 0 auto;">− verwijderen</button>
+    </div>
+    <div class="rd-body">
+      <div class="row">
+        <div class="field" style="min-width:150px;">
+          <label>Functie</label>
+          <select id="ru-functie-${id}">${functieHtml}</select>
+        </div>
+        <div class="field" style="min-width:150px;">
+          <label>Naam (optioneel)</label>
+          <input type="text" class="ru-tekst" id="ru-naam-${id}" placeholder="bv. Slaapkamer 2" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>Bouwlaag</label>
+          <select id="ru-laag-${id}">${ruOptiesHtml(lagen, 'bg')}</select>
+        </div>
+        <div class="field" style="min-width:160px;">
+          <label>Ligt in</label>
+          <select id="ru-plaats-${id}">${ruOptiesHtml(plaatsen, 'hoofd')}</select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field" style="min-width:190px;">
+          <label>Plaatsing</label>
+          <select id="ru-wijze-${id}">${wijzeHtml}</select>
+        </div>
+        <div class="field" id="ru-hoekwrap-${id}">
+          <label>Hoek (vanaf de straat gezien)</label>
+          <select id="ru-hoek-${id}">${hoekHtml}</select>
+        </div>
+        <div class="field" id="ru-gevelwrap-${id}" style="display:none;">
+          <label>Gevel</label>
+          <select id="ru-gevel-${id}">${gevelHtml}</select>
+        </div>
+        <div class="field" id="ru-afstandwrap-${id}" style="display:none;">
+          <label id="ru-afstandlabel-${id}">Afstand (cm)</label>
+          <input type="text" inputmode="numeric" class="numeric-input" id="ru-afstand-${id}" data-eenheid="cm" placeholder="bv. 120">
+        </div>
+        <div class="field" id="ru-afstand2wrap-${id}" style="display:none;">
+          <label id="ru-afstand2label-${id}">Afstand (cm)</label>
+          <input type="text" inputmode="numeric" class="numeric-input" id="ru-afstand2-${id}" data-eenheid="cm" placeholder="bv. 300">
+        </div>
+      </div>
+      <div class="row" id="ru-matenrij-${id}">
+        <div class="field">
+          <label id="ru-breedtelabel-${id}">Breedte (cm)</label>
+          <input type="text" inputmode="numeric" class="numeric-input" id="ru-breedte-${id}" data-eenheid="cm" placeholder="bv. 300">
+        </div>
+        <div class="field">
+          <label id="ru-dieptelabel-${id}">Diepte (cm)</label>
+          <input type="text" inputmode="numeric" class="numeric-input" id="ru-diepte-${id}" data-eenheid="cm" placeholder="bv. 200">
+        </div>
+        <div class="field">
+          <label>Vrije hoogte (cm)</label>
+          <input type="text" inputmode="numeric" class="numeric-input" id="ru-hoogte-${id}" data-eenheid="cm" placeholder="auto">
+        </div>
+      </div>
+      <p class="hint" id="ru-resthint-${id}" style="display:none;margin-top:-4px;">Restruimte: oppervlakte = vloer van deze bouwlaag − de andere ruimtes; de gevels zijn de stukken die nog niet bij een andere ruimte horen. Meten hoeft niet.</p>
+      <div style="font-weight:600;font-size:0.85rem;margin:2px 0 4px;">Aanwezig in deze ruimte</div>
+      <div class="ru-stempels" id="ru-stempels-${id}">${Object.entries(RU_STEMPELS).map(([k, st])=>`<button type="button" class="ru-st" data-rustempel="${k}" title="${st.n}" style="border-color:${st.c}55;">${ruStempelIcoHtml(k)}<b style="color:${st.c}">${st.a}</b></button>`).join('')}</div>
+      <div id="ru-mini-${id}" class="ru-mini"></div>
+      <div id="ru-info-${id}" class="ru-info"></div>
+      <div style="font-weight:600;font-size:0.85rem;margin:10px 0 4px;">Ramen &amp; deuren in deze ruimte</div>
+      <div id="ru-ramen-${id}" class="ru-ramen"></div>
+    </div>`;
+  ruimtesContainer.appendChild(blok);
+
+  if(kopieerVan){
+    ['ru-functie-','ru-laag-','ru-plaats-','ru-wijze-','ru-hoek-','ru-gevel-'].forEach(pre=>{
+      const bron = document.getElementById(pre + kopieerVan.id), doel = document.getElementById(pre + id);
+      if(bron && doel && [...doel.options].some(o=>o.value===bron.value)) doel.value = bron.value;
+    });
+    // hoeken zijn meestal al bezet: volgende hoek voorstellen
+    const hk = document.getElementById('ru-hoek-' + id);
+    if(hk){
+      const bezet = new Set(ruimtes.filter(r=>r.id!==id).map(r=>ruLees(r)).filter(i=>i.wijze==='hoek' && i.laag===document.getElementById('ru-laag-'+id).value && i.plaats===document.getElementById('ru-plaats-'+id).value).map(i=>i.hoek));
+      const vrij = ['LV','RV','LA','RA'].find(h=>!bezet.has(h));
+      if(vrij) hk.value = vrij;
+    }
+  }
+  blok.querySelector('[data-ruverwijder]').addEventListener('click', e=>{ e.stopPropagation(); verwijderRuimte(id); });
+  blok.querySelectorAll('[data-rustempel]').forEach(b=>b.addEventListener('click', ()=>{
+    const k = b.dataset.rustempel;
+    if(ru.stempels.has(k)) ru.stempels.delete(k); else ru.stempels.add(k);
+    ru.stempelsGekozen = true;
+    onRuimtesWijziging();
+  }));
+  document.getElementById('ru-functie-' + id).addEventListener('change', ()=>{
+    if(ru.stempelsGekozen) return;   // zelf gekozen stempels nooit overschrijven
+    ru.stempels = new Set(RU_STEMPEL_STANDAARD[document.getElementById('ru-functie-' + id).value] || []);
+  }, true);
+  document.getElementById('ru-kop-' + id).addEventListener('click', e=>{ if(e.target.closest('button')) return; ruKopKlik(id); });
+  blok.addEventListener('input', e=>{ if(e.target.type === 'checkbox') return; onRuimtesWijziging(); });   // vinkjes: pas bij 'change'
+  blok.addEventListener('change', e=>{
+    if(e.target.matches('input[type=checkbox][data-rdid]')){
+      const rdId = +e.target.dataset.rdid;
+      if(e.target.checked){ ruimtes.forEach(r=>{ if(r.id !== id) r.ramen.delete(rdId); }); ru.ramen.add(rdId); }
+      else ru.ramen.delete(rdId);
+    }
+    onRuimtesWijziging();
+  });
+  ruToggleVelden(ru);
+  ruOpenAlleen(id);
+  onRuimtesWijziging();
+  return ru;
+}
+function verwijderRuimte(id){
+  const i = ruimtes.findIndex(r=>r.id===id);
+  if(i < 0) return;
+  ruimtes.splice(i, 1);
+  document.getElementById('ru-blok-' + id)?.remove();
+  onRuimtesWijziging();
+}
+function ruZetOpen(id, open){
+  const blok = document.getElementById('ru-blok-' + id);
+  if(!blok) return;
+  blok.classList.toggle('dicht', !open);
+  const pijl = blok.querySelector('.rd-pijl');
+  if(pijl) pijl.textContent = open ? '▾' : '▸';
+}
+function ruOpenAlleen(id){ ruimtes.forEach(r=>ruZetOpen(r.id, r.id===id)); }
+function ruKlapAlles(open){ ruimtes.forEach(r=>ruZetOpen(r.id, open)); }
+function ruKopKlik(id){
+  const blok = document.getElementById('ru-blok-' + id);
+  if(!blok) return;
+  if(blok.classList.contains('dicht')){ ruOpenAlleen(id); onRuimtesWijziging(); if(typeof rdScrollNaar==='function') rdScrollNaar(blok, false); }
+  else ruZetOpen(id, false);
+}
+
+function ruGevelTekst(gv){
+  const lab = gv.soort === 'buren' ? ' buren' : gv.soort === 'intern' ? ' tegen hoofdgebouw' : gv.dak ? ' dakvlak' : gv.check ? ' (buur?)' : '';
+  return `${gv.code}${lab} ${n2(gv.lengte)} m`;
+}
+function ruSamenvatting(x){
+  if(x.fouten.length && !x.opp) return {tekst: x.fouten[0], leeg:true};
+  const delen = [ruLaagKort(x.inv.laag) + (x.inv.plaats !== 'hoofd' ? ' ' + (x.K && x.K.naam || '') : '')];
+  if(x.isRest) delen.push('restruimte');
+  else if(x.inv.wijze === 'hoek') delen.push(x.inv.hoek);
+  else if(x.inv.wijze === 'gevel') delen.push('langs ' + x.inv.gevel);
+  else delen.push('binnenin');
+  if(x.r) delen.push(`${n2(x.r.x1-x.r.x0)} × ${n2(x.r.y1-x.r.y0)}`);
+  if(x.opp != null) delen.push(`${n2(x.opp)} m²`);
+  const buiten = (x.gevels || []).filter(g=>g.soort==='buiten').map(g=>g.code);
+  delen.push(buiten.length ? buiten.join('+') : 'geen buitengevel');
+  if(x.ramen && x.ramen.length) delen.push(x.ramen.length + (x.ramen.length===1 ? ' raam/deur' : ' ramen/deuren'));
+  const ico = Object.keys(RU_STEMPELS).filter(k=>x.ru.stempels.has(k)).map(k=>RU_STEMPELS[k].ico || 'KP').join(' ');
+  if(ico) delen.push(ico);
+  return {tekst: delen.join(' · '), leeg:false};
+}
+
+let ruBezig = false;
+function onRuimtesWijziging(){
+  if(ruBezig) return;
+  ruBezig = true;
+  try {
+    const B = ruBereken();
+    B.lijst.forEach(x=>{
+      const titelEl = document.getElementById('ru-titel-' + x.id);
+      if(titelEl) titelEl.textContent = x.titel;
+      ruToggleVelden(x.ru);
+      const hEl = document.getElementById('ru-hoogte-' + x.id);
+      if(hEl) hEl.placeholder = x.hAuto > 0 ? 'auto ' + Math.round(x.hAuto*100) : (x.inv.laag === RD_VERDIEPING_ZOLDER ? 'gem. hoogte' : 'auto');
+      const sam = ruSamenvatting(x);
+      const samEl = document.getElementById('ru-sam-' + x.id);
+      if(samEl) samEl.textContent = sam.tekst;
+      const blok = document.getElementById('ru-blok-' + x.id);
+      if(blok) blok.classList.toggle('leeg', sam.leeg);
+      document.querySelectorAll('#ru-stempels-' + x.id + ' [data-rustempel]').forEach(b=>b.classList.toggle('aan', x.ru.stempels.has(b.dataset.rustempel)));
+      const uit = document.getElementById('ru-kopuitroep-' + x.id);
+      if(uit) uit.style.display = x.fouten.length ? '' : 'none';
+      const open = blok && !blok.classList.contains('dicht');
+      if(open){
+        const mini = document.getElementById('ru-mini-' + x.id);
+        const groep = B.kaders[x.sleutel] || [x];
+        if(mini) mini.innerHTML = (x.K && !x.K.fout) ? ruSvg(groep, x.K, x.id, 360, 300) : '';
+        const info = document.getElementById('ru-info-' + x.id);
+        if(info) info.innerHTML = ruInfoHtml(x);
+        ruRenderRamenKeuze(x);
+      }
+    });
+    ruRenderResultaten(B);
+  } finally { ruBezig = false; }
+}
+function ruInfoHtml(x){
+  const regels = [];
+  x.fouten.forEach(t=>regels.push(`<div class="ru-fout">⚠ ${ruEsc(t)}</div>`));
+  if(x.opp != null){
+    const vol = x.h > 0 ? ` · hoogte ${n2(x.h)} m · inhoud ${n2(x.opp * x.h)} m³` : '';
+    regels.push(`<div><b>${n2(x.opp)} m²</b>${vol}</div>`);
+  }
+  if(x.gevels && (x.r || x.isRest)){
+    regels.push(`<div>Grenst aan: ${x.gevels.length ? x.gevels.map(ruGevelTekst).join(' · ') : 'geen gevel (binnenliggend)'}</div>`);
+    regels.push(`<div>Onder: ${x.onder} · boven: ${x.boven}</div>`);
+  }
+  x.meldingen.forEach(t=>regels.push(`<div class="ru-let">${ruEsc(t)}</div>`));
+  return regels.join('');
+}
+
+// ---------- Resultaten onderaan de tab ----------
+function ruRenderResultaten(B){
+  const el = document.getElementById('ruimtes-resultaten');
+  if(!el) return;
+  if(!ruimtes.length){ el.innerHTML = ''; return; }
+  const volgorde = ruLaagOpties().map(o=>o.value);
+  const sleutels = Object.keys(B.kaders).sort((a,b)=>{
+    const [la, pa] = a.split('|'), [lb, pb] = b.split('|');
+    return (volgorde.indexOf(la) - volgorde.indexOf(lb)) || (pa==='hoofd' ? -1 : pb==='hoofd' ? 1 : pa.localeCompare(pb));
+  });
+  let html = '';
+  sleutels.forEach(sl=>{
+    const groep = B.kaders[sl];
+    const K = groep[0].K;
+    const [laag, plaats] = sl.split('|');
+    const titel = ruLaagNaam(laag) + (plaats !== 'hoofd' && K && K.naam ? ' — ' + K.naam : '');
+    html += `<div class="ru-kader"><div class="ru-kadertitel">${ruEsc(titel)}</div>`;
+    if(!K || K.fout){ html += `<div class="ru-fout">⚠ ${ruEsc(K ? K.fout : 'onbekend')}</div></div>`; return; }
+    html += ruSvg(groep, K, null, 520, 440);
+    html += '<table class="ru-tabel"><tr><th>Ruimte</th><th>m²</th><th>h</th><th>m³</th><th>Grenst aan</th><th>Ramen/deuren</th><th>Aanwezig</th></tr>';
+    groep.forEach(x=>{
+      const ramen = (x.ramen || []).map(d=>d.naam).join(', ');
+      html += `<tr${x.fouten.length?' class="ru-rij-fout"':''}><td>${ruEsc(x.titel)}${x.isRest?' <span class="hint">(rest)</span>':''}${x.fouten.length?' ⚠':''}</td>`
+        + `<td>${x.opp!=null?n2(x.opp):'—'}</td><td>${x.h>0?n2(x.h):'—'}</td><td>${x.opp!=null && x.h>0 ? n2(x.opp*x.h) : '—'}</td>`
+        + `<td>${(x.gevels||[]).map(ruGevelTekst).join('<br>') || '—'}</td><td>${ruEsc(ramen) || '—'}</td><td>${ruEsc(ruStempelsTekst(x.ru, true)) || '—'}</td></tr>`;
+    });
+    const ki = groep.kaderInfo;
+    if(ki){
+      const pct = ki.vloer > 0 ? ki.somAlles / ki.vloer * 100 : 0;
+      html += `<tr class="ru-som"><td>Σ ruimtes</td><td>${n2(ki.somAlles)}</td><td colspan="5">vloer ${n2(ki.K.W)} × ${n2(ki.K.D)} = ${n2(ki.vloer)} m² (${Math.round(pct)}%)${pct > 102 ? ' — <b style="color:#c0392b;">meer dan de vloer: controleer</b>' : (pct < 85 && !groep.some(x=>x.isRest) ? ' — nog niet alles ingedeeld (of voeg een restruimte toe)' : '')}</td></tr>`;
+    }
+    html += '</table></div>';
+  });
+  // ramen die nog aan geen ruimte hangen (alleen bouwlagen waar ruimtes zijn)
+  const lagenMetRuimtes = new Set(B.lijst.map(x=>x.inv.laag));
+  const toegewezen = new Set(); ruimtes.forEach(r=>r.ramen.forEach(id=>toegewezen.add(id)));
+  const los = alleRamenDeurenData().filter(d=>lagenMetRuimtes.has(d.verdieping) && !toegewezen.has(d.id));
+  if(los.length) html += `<div class="ru-let" style="margin-top:8px;">Nog niet aan een ruimte gekoppeld: ${los.map(d=>`${ruEsc(d.naam)} (${ruLaagKort(d.verdieping)} ${d.gevelKey})`).join(', ')}</div>`;
+  el.innerHTML = html;
+}
+
+// ---------- Samenvatting (PDF + Excel 'Output') ----------
+function ruimtesSamenvattingRegels(regels){
+  if(!ruimtes.length) return;
+  const B = ruBereken();
+  const KL = 'vloer';
+  regels.push({kop:'Ruimtes — indeling per bouwlaag (t.b.v. warmteverliesberekening; links/rechts vanaf de straat)', kleur:KL});
+  const volgorde = ruLaagOpties().map(o=>o.value);
+  Object.keys(B.kaders).sort((a,b)=> volgorde.indexOf(a.split('|')[0]) - volgorde.indexOf(b.split('|')[0])).forEach(sl=>{
+    const groep = B.kaders[sl];
+    const K = groep[0].K;
+    if(!K || K.fout) return;
+    const [laag, plaats] = sl.split('|');
+    const laagTitel = ruLaagNaam(laag) + (plaats !== 'hoofd' ? ' ' + K.naam : '');
+    groep.forEach(x=>{
+      if(x.opp == null) return;
+      const plek = x.isRest ? 'restruimte' : x.inv.wijze === 'hoek' ? 'hoek ' + x.inv.hoek : x.inv.wijze === 'gevel' ? 'langs ' + x.inv.gevel : 'binnenin';
+      const detail = [
+        plek,
+        x.h > 0 ? `h ${n2(x.h)} m, inhoud ${n2(x.opp * x.h)} m³` : 'hoogte onbekend',
+        'grenst aan: ' + ((x.gevels || []).map(ruGevelTekst).join(', ') || 'geen gevel'),
+        `onder: ${x.onder}, boven: ${x.boven}`,
+        (x.ramen && x.ramen.length) ? 'ramen/deuren: ' + x.ramen.map(d=>d.naam).join(', ') : '',
+        x.ru.stempels.size ? 'aanwezig: ' + ruStempelsTekst(x.ru, false) : ''
+      ].concat(x.fouten.map(f=>'LET OP: ' + f)).filter(Boolean).join(' · ');
+      const formule = x.r ? `${n2(x.r.x1-x.r.x0)} × ${n2(x.r.y1-x.r.y0)}` : (x.isRest ? `${n2(K.W*K.D)} − ${n2(x.kaderInfo ? x.kaderInfo.somVast : 0)}` : '');
+      regels.push({soort:'item', label:`${laagTitel}: ${x.titel}`, opp:x.opp, detail, formule, kleur:KL});
+    });
+    regels.push({soort:'sub', label:`Σ ruimtes ${laagTitel.toLowerCase()}`, opp: groep.reduce((s,x)=>s + (x.opp || 0), 0), kleur:KL});
+  });
+}
+
+// ---------- Excel 'Invoer' (ook gebruikt door automatisch bewaren) ----------
+function ruimtesNaarInvoer(push){
+  ruimtes.forEach((ru, i)=>{
+    const inv = ruLees(ru), n = i + 1;
+    const g = id => document.getElementById(id + ru.id)?.value ?? '';
+    push('Ruimte', n, 'naam', inv.naam);
+    push('Ruimte', n, 'functie', inv.functie);
+    push('Ruimte', n, 'laag', rdVerdiepingNaarExcel(inv.laag));
+    { const ub = uitbouwen.findIndex(u=>'ub:'+u.id === inv.plaats); push('Ruimte', n, 'plaats', ub >= 0 ? 'uitbouw ' + (ub+1) : 'hoofd'); }
+    push('Ruimte', n, 'plaatsing', inv.wijze);
+    push('Ruimte', n, 'hoek', inv.hoek);
+    push('Ruimte', n, 'gevel', inv.gevel);
+    push('Ruimte', n, 'afstand', g('ru-afstand-'));
+    push('Ruimte', n, 'afstand-voorgevel', g('ru-afstand2-'));
+    push('Ruimte', n, 'breedte', g('ru-breedte-'));
+    push('Ruimte', n, 'diepte', g('ru-diepte-'));
+    push('Ruimte', n, 'hoogte', g('ru-hoogte-'));
+    // ramen als volgnummers in de ramenlijst (interne id's veranderen bij opnieuw inlezen)
+    push('Ruimte', n, 'ramen', ramenDeuren.map((rd, k)=> ru.ramen.has(rd.id) ? k + 1 : null).filter(Boolean).join(';'));
+    push('Ruimte', n, 'aanwezig', Object.keys(RU_STEMPELS).filter(k=>ru.stempels.has(k)).join(';'));
+  });
+}
+function ruimtesUitInvoer(groepen){
+  [...ruimtes].forEach(r=>verwijderRuimte(r.id));
+  groepen.filter(g=>g.sectie==='Ruimte').sort((a,b)=>a.index-b.index).forEach(g=>{
+    const ru = voegRuimteToe();
+    const V = g.velden;
+    const kies = (pre, w) => { const s = document.getElementById(pre + ru.id); if(s && w !== undefined && [...s.options].some(o=>o.value===String(w))) s.value = String(w); };
+    const zet = (pre, w) => { const e = document.getElementById(pre + ru.id); if(e && w !== undefined) e.value = (w === null ? '' : w); };
+    kies('ru-functie-', V.functie);
+    zet('ru-naam-', V.naam);
+    kies('ru-laag-', rdVerdiepingVanExcel(V.laag));
+    { const m = /^uitbouw\s*(\d+)$/i.exec(String(V.plaats || '').trim()); const u = m ? uitbouwen[+m[1]-1] : null; kies('ru-plaats-', u ? 'ub:' + u.id : 'hoofd'); }
+    kies('ru-wijze-', V.plaatsing);
+    kies('ru-hoek-', V.hoek);
+    kies('ru-gevel-', V.gevel);
+    zet('ru-afstand-', V.afstand);
+    zet('ru-afstand2-', V['afstand-voorgevel']);
+    zet('ru-breedte-', V.breedte);
+    zet('ru-diepte-', V.diepte);
+    zet('ru-hoogte-', V.hoogte);
+    String(V.ramen || '').split(/[;\s]+/).map(s=>parseInt(s, 10)).filter(k=>k > 0).forEach(k=>{
+      const rd = ramenDeuren[k-1]; if(rd) ru.ramen.add(rd.id);
+    });
+    if(V.aanwezig !== undefined){
+      ru.stempels = new Set(String(V.aanwezig || '').split(/[;,\s]+/).filter(k=>RU_STEMPELS[k]));
+      ru.stempelsGekozen = true;
+    }
+  });
+  ruKlapAlles(false);
+  onRuimtesWijziging();
+}
+
+document.getElementById('btn-toevoegen-ruimte')?.addEventListener('click', ()=>{
+  const ru = voegRuimteToe(ruimtes[ruimtes.length-1]);
+  const f = document.getElementById('ru-breedte-' + ru.id);
+  if(f){ try{ f.focus({preventScroll:true}); }catch(e){} }
+  if(typeof rdScrollNaar === 'function') rdScrollNaar(document.getElementById('ru-blok-' + ru.id), true);
+});
+document.getElementById('btn-ru-alles-dicht')?.addEventListener('click', ()=>ruKlapAlles(false));
+
 // ---------- ZWEVEND GEVELKAARTJE ----------
 // Toont tijdens het invoeren van daken, uitbouwen, dakkapellen en ramen/deuren aan welke gevel je werkt,
 // in de windrichtingkleur (zelfde kleuren als Pand Analyse / Pand-oriëntatie) met de oriëntatie erbij.
@@ -9905,6 +10752,8 @@ document.querySelectorAll('.tab').forEach(tab=>{
     document.getElementById('panel-gevel').style.display = mode==='gevel' ? 'block' : 'none';
     document.getElementById('panel-ramen').style.display = mode==='ramen' ? 'block' : 'none';
     if(mode==='ramen' && typeof verversRamenDeurenOpties==='function'){ verversRamenDeurenOpties(); renderRamenDeurenResultaten(); }
+    document.getElementById('panel-ruimtes').style.display = mode==='ruimtes' ? 'block' : 'none';
+    if(mode==='ruimtes' && typeof onRuimtesWijziging==='function'){ ruVerversOpties(); onRuimtesWijziging(); }
     document.getElementById('panel-tekening').style.display = mode==='tekening' ? 'block' : 'none';
     if(mode==='tekening' && typeof renderTekening==='function') renderTekening();
   });
