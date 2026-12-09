@@ -10531,7 +10531,7 @@ function ruimtesSamenvattingRegels(regels){
   if(!ruimtes.length) return;
   const B = ruBereken();
   const KL = 'vloer';
-  regels.push({kop:'Ruimtes — indeling per bouwlaag (t.b.v. warmteverliesberekening; links/rechts vanaf de straat)', kleur:KL});
+  regels.push({kop:'Ruimtes per bouwlaag (links/rechts vanaf de straat)', kleur:KL});
   const volgorde = ruLaagOpties().map(o=>o.value);
   Object.keys(B.kaders).sort((a,b)=> volgorde.indexOf(a.split('|')[0]) - volgorde.indexOf(b.split('|')[0])).forEach(sl=>{
     const groep = B.kaders[sl];
