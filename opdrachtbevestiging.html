@@ -82,7 +82,7 @@ input[type=file]{display:none}
     <h2><span class="stap">1</span>Project</h2>
     <div id="txt-drop" class="txt-drop" role="button" tabindex="0">📄 <b>Sleep hier het .txt-bestand</b> uit de projectmap<br><span>of klik om het te kiezen</span></div>
     <input type="file" id="f-txt" accept=".txt,text/plain">
-    <div class="hint" style="margin:0 0 8px">Kom je vanuit Nieuwe projectmap, dan staat alles al ingevuld. Anders: kies het .txt-bestand uit de projectmap; naam, e-mail, datum, prijs en soort opname worden dan ingevuld.</div>
+    <div class="hint" style="margin:0 0 8px">Kom je vanuit Nieuwe projectmap, dan staat alles al ingevuld. Anders: kies het .txt-bestand uit de projectmap; naam, e-mail, datum, prijs en soort inspectie worden dan ingevuld.</div>
     <select id="project"></select>
     <div id="eigenAdres" class="hidden">
       <label class="l">Straat en huisnummer</label><input type="text" id="straat" placeholder="bijv. Bergselaan 154B">
@@ -107,7 +107,7 @@ input[type=file]{display:none}
       <option>Maatwerkadvies woning</option>
       <option>Energielabel utiliteitsgebouw (EP-U)</option>
     </select>
-    <label class="l">Datum opname (leeg = in overleg)</label><input type="date" id="datum">
+    <label class="l">Datum inspectie (leeg = in overleg)</label><input type="date" id="datum">
     <div class="toggle"><div><b>Tijd vermelden</b><span>Anders alleen de datum</span></div><label class="sw"><input type="checkbox" id="metTijd"><i></i></label></div>
     <div id="tijdBlok" class="hidden sub"><input type="time" id="tijd" value="10:00"></div>
     <div class="toggle"><div><b>Prijs vermelden</b><span>Incl. btw, voorrijkosten en afmelden</span></div><label class="sw"><input type="checkbox" id="metPrijs"><i></i></label></div>
@@ -152,11 +152,11 @@ const PROJECTEN=[
   ["Noordstraat 6","4525 AB Retranchement"],["Pierssenspolderstraat 124","4541 GM Sluiskil"],["Oranjestraat 11","4551 AB Sas van Gent"]];
 const PROJECTMAP_ROOT='0_In Behandeling';
 const BRL=[
- 'De gegevens van deze opname worden opgenomen in een monitoringsbestand en het energielabel wordt geregistreerd in de landelijke database www.ep-online.nl.',
+ 'De gegevens van deze inspectie worden opgenomen in een monitoringsbestand en het energielabel wordt geregistreerd in de landelijke database www.ep-online.nl.',
  'De certificatie-instelling kan een controleonderzoek uitvoeren, ook op locatie. Wordt hiervoor geen toestemming gegeven, dan kan het EP-rapport uit EP-Online worden verwijderd.',
  'U heeft het recht het volledige projectdossier op te vragen. Wordt het label door de certificatie-instelling ingetrokken, dan meldt de adviseur dit aan u.',
  'Voor nieuwe gebouwen groter dan 1.000 m² is vanaf 1 januari 2028 een WLC-GWP-berekening verplicht.',
- 'Bij een klacht volgens bijlage 7 van BRL 9500-W/U is de adviseur verplicht informatie (opnamegegevens en berekening van de betrokken woning) te verstrekken aan andere belanghebbenden.',
+ 'Bij een klacht volgens bijlage 7 van BRL 9500-W/U is de adviseur verplicht informatie (inspectiegegevens en berekening van de betrokken woning) te verstrekken aan andere belanghebbenden.',
  'Een integrale video-opname voor het maken van plattegronden gebeurt alleen met vooraf schriftelijke toestemming van de bewoner.'];
 const STEEKPROEF='Labelregistraties worden per steekproef gecontroleerd door het bevoegd gezag. Bij aanpassing op aanwijzing van dit bevoegd gezag zal Visserinspecties kosteloos het label vervangen en opnieuw bij RVO aanmelden. Opdrachtgever of klant kan geen gevolgschade claimen door het opnieuw registreren van dit aangepaste label.';
 
@@ -290,7 +290,7 @@ async function leesTxtBestand(f){
     const leeg=s=>!s||/niet opgegeven|^\(geen\)$|^-$/i.test(s);
     const naam=veld(/^Naam:\s*(.+)$/m),mail=veld(/^E-mailadres:\s*(.+)$/m);
     const adres=veld(/^Adres:\s*(.+)$/m);
-    const afspraak=veld(/^Afspraak opname:\s*(.+)$/m);
+    const afspraak=veld(/^Afspraak (?:opname|inspectie):\s*(.+)$/m);
     const wil=veld(/^- Wil graag:\s*(.+)$/m);
     const achter=veld(/^- Achternaam:\s*(.+)$/m),aanhef=veld(/^- Aanhef:\s*(.+)$/m);
     const v={naam:leeg(naam)?'':naam,mail:leeg(mail)?'':mail,achternaam:leeg(achter)?'':achter,aanhef,soort:soortUitWens(wil)};
@@ -338,7 +338,7 @@ const isLabel=()=>$('soort').selectedIndex!==3;
 function onderwerpAuto(){
   if($('onderwerp').dataset.auto!=='1')return;
   const [s,p]=adres();const plaats=(p||'').replace(/^\d{4}\s?[A-Z]{2}\s*/,'');
-  const wat=isLabel()?'Inspectie energielabel':'Opname maatwerkadvies';
+  const wat=isLabel()?'Inspectie energielabel':'Inspectie maatwerkadvies';
   const d=opnameDatum(),t=opnameTijd();
   $('onderwerp').value=d?`${wat} ${datumZonderJaar(d)}${t?' '+t:''} – ${s}${plaats?', '+plaats:''}`
                         :`Opdrachtbevestiging ${wat.toLowerCase()} – ${s}${plaats?', '+plaats:''}`;
@@ -393,23 +393,26 @@ async function maakPdf(){
   tekst('Datum',R-92,170,8.5,fL,GRIJS,'r');tekst(datumKort(new Date()),R,170,8.5,fR,INKT,'r');
   top=250;
   alinea(aanhefTekst(),{na:4});
-  alinea(d?'Hartelijk dank voor uw opdracht. Hierbij bevestig ik de afspraak voor de opname van uw woning:'
-          :'Hartelijk dank voor uw opdracht. Hierbij bevestig ik de opname van uw woning. Ik neem binnenkort contact met u op om een datum te plannen.',{na:10});
+  alinea(d?'Hartelijk dank voor uw opdracht. Hierbij bevestig ik de afspraak voor de inspectie van uw woning:'
+          :'Hartelijk dank voor uw opdracht. Hierbij bevestig ik de inspectie van uw woning. Ik neem binnenkort contact met u op om een datum te plannen.',{na:10});
 
-  // ── afspraakblok: datum en tijd groot en direct in beeld ──
-  const bh=d?78:60;
+  // ── afspraakblok: adres, datum en tijd groot en direct in beeld ──
+  const bh=96;
   page.drawSvgPath(rondPad(R-L,bh,8),{x:L,y:H-top,color:TINT});
   page.drawRectangle({x:L,y:H-(top+bh),width:5,height:bh,color:PAARS});
-  tekst('AFSPRAAK OPNAME',L+20,top+18,7.5,fB,GRIJS);
+  tekst('AFSPRAAK INSPECTIE',L+20,top+18,7.5,fB,GRIJS);
   if(d){
     const dt=datumLang(d);const zin=dt.charAt(0).toUpperCase()+dt.slice(1);
     const w=tekst(zin,L+20,top+40,17,fB,PAARS);
     if(tijd)tekst('om '+tijd,L+20+w+10,top+40,17,fR,PAARS);
-    tekst(`${straat}${pc?', '+pc:''}  ·  duur ongeveer 1 uur`,L+20,top+60,9,fR,INKT);
-  } else {
-    tekst('Datum in overleg',L+20,top+38,15,fB,PAARS);
-    tekst(`${straat}${pc?', '+pc:''}`,L+20,top+52,9,fR,INKT);
-  }
+  } else tekst('Datum in overleg',L+20,top+40,17,fB,PAARS);
+  // adres: straat vet, postcode en plaats erachter; past het niet, dan iets kleiner
+  const ruimte=R-L-40;let aSz=15;
+  const adresBreed=sz=>fB.widthOfTextAtSize(straat,sz)+(pc?fR.widthOfTextAtSize(',  '+pc,sz):0);
+  while(aSz>10&&adresBreed(aSz)>ruimte)aSz-=0.5;
+  const sw_=tekst(straat,L+20,top+64,aSz,fB,INKT);
+  if(pc)tekst(',  '+pc,L+20+sw_,top+64,aSz,fR,INKT);
+  tekst(d?'Inspectieadres  ·  duur ongeveer 1 uur':'Inspectieadres',L+20,top+84,8,fL,GRIJS);
   top+=bh+22;
 
   // ── eigen zin: klein kader met sterretje, Enters blijven staan ──
@@ -429,7 +432,7 @@ async function maakPdf(){
   page.drawRectangle({x:L,y:H-(top+6),width:R-L,height:20,color:PAARS});
   tekst('Opdracht',L+8,top-1,8,fB,WIT);if(pr!==null)tekst('Bedrag incl. btw',R-8,top-1,8,fB,WIT,'r');top+=30;
   tekst($('soort').value,L+8,top,9,fB,INKT);if(pr!==null)tekst('€ '+fmt(pr),R-8,top,9,fR,INKT,'r');top+=15;
-  tekst(`–  Opnameadres: ${straat}${pc?', '+pc:''}`,L+18,top,8.5,fL,GRIJS);top+=13;
+  tekst(`–  Inspectieadres: ${straat}${pc?', '+pc:''}`,L+18,top,8.5,fL,GRIJS);top+=13;
   top+=6;page.drawLine({start:{x:L,y:H-top},end:{x:R,y:H-top},thickness:0.6,color:LIJN});top+=4;
   if(pr!==null){
     top+=14;const tx=R-200;
@@ -440,7 +443,7 @@ async function maakPdf(){
   const kl=['#019541','#54ae32','#c6d500','#ffee02','#faba00','#ec670a'],sw=(R-L)/6;
   kl.forEach((k,i)=>page.drawRectangle({x:L+i*sw,y:H-top,width:sw+0.3,height:3,color:hex(k)}));top+=18;
   // ── documentenblok: inleiding, genummerde opsomming, afsluiting ──
-  const DOC_IN='Voor een nauwkeurig energielabel ontvang ik graag vooraf per mail, of tijdens de opname, de documenten die u van de woning heeft, zoals:';
+  const DOC_IN='Voor een nauwkeurig energielabel ontvang ik graag vooraf per mail, of tijdens de inspectie, de documenten die u van de woning heeft, zoals:';
   const DOC_LIJST=['Bouwtekeningen (plattegronden, doorsneden en details) of de plattegronden van de makelaar.',
     'Facturen of foto’s van aangebrachte isolatie en isolatieglas.',
     'Facturen van zonnepanelen of een zonneboiler.',
@@ -470,7 +473,7 @@ async function maakPdf(){
     top+=bh+20;ri=j;eerste=false;
     if(ri<rijen.length)nieuwePagina();
   }
-  alinea('Na de opname ontvangt u de factuur. Na betaling registreer ik het energielabel in EP-Online en ontvangt u het certificaat.');
+  alinea('Na de inspectie ontvangt u de factuur. Na betaling registreer ik het energielabel in EP-Online en ontvangt u het certificaat.');
   alinea(`Klopt er iets niet of wilt u de afspraak verzetten? Laat het me gerust weten via ${bed.mail} of ${bed.tel}.`,{na:16});
   if(top>MAX-50)nieuwePagina();
   tekst('Met vriendelijke groet,',L,top,9,fR,INKT);top+=16;
@@ -490,17 +493,16 @@ const p_=h=>`<p style="${ST}">${h}</p>`;
 function klantMail(){
   const [s,p]=adres();const d=opnameDatum(),t=opnameTijd();
   let h=p_(esc(aanhefTekst()));
-  if(d){
-    h+=p_('Hartelijk dank voor uw opdracht. Hierbij bevestig ik de afspraak voor de opname van uw woning:');
-    const dt=datumLang(d);
-    h+=`<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 12pt 0"><tr><td style="background:#f4f2f6;border-left:5px solid #432d6a;border-radius:6px;padding:10px 16px">`+
-       `<div style="font-family:Cambria,Charter,Georgia,serif;font-variant-numeric:lining-nums;font-size:15pt;font-weight:bold;color:#432d6a">${esc(dt.charAt(0).toUpperCase()+dt.slice(1))}${t?' om '+esc(t):''}</div>`+
-       `<div style="font-family:Cambria,Charter,Georgia,serif;font-variant-numeric:lining-nums;font-size:10pt;color:#1e1830;margin-top:4px">${esc(s)}${p?', '+esc(p):''} &nbsp;·&nbsp; duur ongeveer 1 uur</div></td></tr></table>`;
-  } else {
-    h+=p_(`Hartelijk dank voor uw opdracht voor de opname van uw woning aan de ${esc(s)}${p?', '+esc(p):''}. Ik neem binnenkort contact met u op om een datum te plannen.`);
-  }
+  h+=p_(d?'Hartelijk dank voor uw opdracht. Hierbij bevestig ik de afspraak voor de inspectie van uw woning:'
+         :'Hartelijk dank voor uw opdracht. Hierbij bevestig ik de inspectie van uw woning. Ik neem binnenkort contact met u op om een datum te plannen.');
+  const F='font-family:Cambria,Charter,Georgia,serif;font-variant-numeric:lining-nums;';
+  const wanneer=d?(()=>{const dt=datumLang(d);return esc(dt.charAt(0).toUpperCase()+dt.slice(1))+(t?' om '+esc(t):'')})():'Datum in overleg';
+  h+=`<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 12pt 0"><tr><td style="background:#f4f2f6;border-left:5px solid #432d6a;border-radius:6px;padding:10px 16px">`+
+     `<div style="${F}font-size:15pt;font-weight:bold;color:#432d6a">${wanneer}</div>`+
+     `<div style="${F}font-size:13pt;color:#1e1830;margin-top:6px"><b>${esc(s)}</b>${p?', '+esc(p):''}</div>`+
+     `<div style="${F}font-size:9pt;color:#5f5872;margin-top:3px">Inspectieadres${d?' &nbsp;·&nbsp; duur ongeveer 1 uur':''}</div></td></tr></table>`;
   h+=p_('In de bijlage vindt u de opdrachtbevestiging.');
-  h+=p_('Heeft u bouwtekeningen of facturen van verbeteringen aan de woning (isolatie, glas, zonnepanelen, installaties)? Die ontvang ik graag vooraf per mail of tijdens de opname. Heeft u niets, dan is dat geen probleem.');
+  h+=p_('Heeft u bouwtekeningen of facturen van verbeteringen aan de woning (isolatie, glas, zonnepanelen, installaties)? Die ontvang ik graag vooraf per mail of tijdens de inspectie. Heeft u niets, dan is dat geen probleem.');
   h+=p_('Klopt er iets niet of wilt u de afspraak verzetten? Laat het me gerust weten.');
   const ex=$('extra').value.trim();if(ex)h+=p_(esc(ex).replace(/\n/g,'<br>'));
   h+=p_('Met vriendelijke groet,');
