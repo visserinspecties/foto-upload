@@ -222,6 +222,20 @@ footer div{position:relative}
 
 <script src="assets/login.js"></script>
 <script>
+/* Op pc/Mac (muis): elke tool opent in een eigen tabblad, het dashboard blijft open.
+   De naam 'vi-dashboard' laat het huisje (assets/home-knop.js) dit tabblad terugvinden.
+   Op iPad/iPhone (aanraken) blijft alles in hetzelfde venster. */
+(function(){
+  try { window.name = 'vi-dashboard'; } catch (e) {}
+  if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  Array.prototype.forEach.call(document.querySelectorAll('.lijst a.tool'), function(a){
+    if (a.target) return;
+    a.target = '_blank';
+    a.rel = 'opener';
+  });
+})();
+</script>
+<script>
 (function(){
   var box=document.getElementById('inlog'), t=document.getElementById('inlog-tekst');
   var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};

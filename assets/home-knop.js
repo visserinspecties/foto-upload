@@ -56,4 +56,32 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', plaats);
   else plaats();
+
+  /* Op pc/Mac (muis): een klik naar het dashboard (⌂, ‹ Tools) laat deze tool openstaan
+     en gaat naar het dashboard-tabblad (naam 'vi-dashboard'); is dat er niet meer,
+     dan opent het dashboard in een nieuw tabblad. Op iPad/iPhone: gewoon zoals altijd. */
+  function muis() {
+    return !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches);
+  }
+  function isDashboard(u) {
+    var map = location.pathname.replace(/[^\/]*$/, '');
+    return u.origin === location.origin && (u.pathname === map || u.pathname === map + 'index.html');
+  }
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (!muis()) return;
+    try { if (window.self !== window.top) return; } catch (x) { return; }
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || (a.target && a.target !== '_self')) return;
+    var u;
+    try { u = new URL(a.getAttribute('href'), location.href); } catch (x) { return; }
+    if (!isDashboard(u)) return;
+    var pad = location.pathname.split('/').pop();
+    if (pad === '' || pad === 'index.html') return;               // al op het dashboard
+    e.preventDefault();
+    var w = null;
+    try { w = window.open(u.href, 'vi-dashboard'); } catch (x) {}
+    if (w) { try { w.focus(); } catch (x) {} }
+    else location.href = u.href;                                   // pop-up geblokkeerd: oude gedrag
+  });
 })();
