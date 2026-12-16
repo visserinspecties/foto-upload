@@ -1125,10 +1125,26 @@ function kiesOnedriveMap(){
 }
 /* Verslag per project bewaren, net als in de vorige versie */
 const projectSleutel=()=>project?project.pad:'';
-function wisselProject(nieuw){
+/* Uitkomsten die zonder project zijn bewaard. Kies je in deze tool een project, dan gaan ze mee.
+   Komt het project uit een andere tool (Huismaten), dan vraagt de tool eerst of ze erbij horen. */
+function losseUitkomsten(){ return project && S.logKey ? ((S.logs||{})['']||[]) : []; }
+function losToevoegen(){
+  const los=losseUitkomsten(); if(!los.length) return;
+  S.saved=S.saved.concat(los); S.logs['']=[]; save(); render();
+  if(OD && project) opslaanInProject(true);
+}
+function losVerwijderen(){
+  const los=losseUitkomsten(); if(!los.length || !confirm('Deze uitkomsten zonder project definitief verwijderen?\n\n'+los.map(e=>'- '+e.ruimte+': '+e.title).join('\n'))) return;
+  S.logs['']=[]; save(); render();
+}
+function losHTML(cls,knop){
+  const los=losseUitkomsten(); if(!los.length) return '';
+  return '<div class="'+cls+'"><span>'+(los.length===1?'Er staat nog 1 uitkomst':'Er staan nog '+los.length+' uitkomsten')+' zonder project: <b>'+los.map(e=>esc(e.ruimte)).join(', ')+'</b>. '+(los.length===1?'Hoort die':'Horen die')+' bij '+esc(project.naam||S.project)+'?</span><button type="button" class="'+knop+'" data-act="losbij">Ja, toevoegen</button><button type="button" class="'+knop+'" data-act="losweg">Verwijderen</button></div>';
+}
+function wisselProject(nieuw, meenemen){
   S.logs=S.logs||{};
   // uitkomsten die nog zonder project in het verslag stonden, gaan mee naar het gekozen project
-  const los=(!S.logKey && nieuw) ? S.saved : [], losWt=wt(); S.logs[S.logKey||'']=los.length?[]:S.saved;
+  const los=(meenemen && !S.logKey && nieuw) ? S.saved : [], losWt=wt(); S.logs[S.logKey||'']=los.length?[]:S.saved;
   project=nieuw; S.logKey=projectSleutel();
   S.saved=(S.logs[S.logKey]||[]).concat(los); if(los.length && losWt && !wt()) S.wtype[S.logKey]=losWt;
   save();
@@ -1144,7 +1160,7 @@ async function kiesProject(){
   else { naam=delen[delen.length-1]; doel=[...delen,SUBMAP]; }
   const nieuw={naam, pad:doel.join('/')};
   try{ localStorage.setItem('bs_gekozen_project',JSON.stringify(nieuw)); }catch(e){}
-  wisselProject(nieuw); melding=null;
+  wisselProject(nieuw, true); melding=null;
   await laadProjectGegevens(); render(); controleerOneDrive();
 }
 // adres uit projectgegevens.json (door de Projectmap-app geschreven) als projectnaam gebruiken
@@ -1274,7 +1290,7 @@ function verderBalk(){
 }
 function renderHome(w){
   w.innerHTML='<h1>Beslisschema’s</h1><p class="onder">Beantwoord de vragen en je krijgt de uitkomst volgens de ISSO 82.1.</p>'+
-    '<div class="balk" id="od-status" hidden></div>'+verderBalk()+
+    '<div class="balk" id="od-status" hidden></div>'+losHTML('balk let','')+verderBalk()+
     (S.saved.length?'<div class="balk ok"><span>Verslag'+(S.project?' <b>'+esc(S.project)+'</b>':'')+': '+S.saved.length+(S.saved.length===1?' uitkomst':' uitkomsten')+'</span><button type="button" data-act="verslag">Bekijk verslag</button></div>':'')+
     '<div class="zoek"><input id="zoek" type="search" aria-label="Zoek een schema op trefwoord" placeholder="Zoek op trefwoord, bijv. berging" autocomplete="off" value="'+esc(S.zoek||'')+'"><button type="button" data-act="wis" id="wis" aria-label="Zoekopdracht wissen"'+(S.zoek?'':' hidden')+'>×</button></div>'+
     '<button type="button" class="schakel" role="switch" aria-checked="'+!!S.detail+'" data-act="detail" id="schakel"><i></i><span>Toon ook schema’s voor detailopname</span></button>'+
@@ -1382,7 +1398,7 @@ function renderRun(w){
 
 /* ---- verslag ---- */
 function renderVerslag(w){
-  let h='<h1>Verslag</h1><p class="onder">'+esc(S.project||'Nog geen adres ingevuld')+'</p><div class="balk" id="od-status" hidden></div>';
+  let h='<h1>Verslag</h1><p class="onder">'+esc(S.project||'Nog geen adres ingevuld')+'</p><div class="balk" id="od-status" hidden></div>'+losHTML('balk let','');
   if(!S.saved.length) h+='<div class="vak"><p>Nog geen uitkomsten. Doorloop een schema en kies bij de uitkomst “Notities, opslaan en PDF”.</p></div><div class="rijknop"><button type="button" class="knop vol" data-act="home">Naar het overzicht</button></div>';
   else {
     h+='<div class="rijknop">'+(OD?'<button type="button" class="knop vol" data-act="odsave">Opslaan in projectmap</button>':'')+(inFrame?'':'<button type="button" class="knop'+(OD?'':' vol')+'" data-act="file">PDF downloaden</button>')+'<button type="button" class="knop" data-act="copy">Kopieer tekst</button><button type="button" class="knop" data-act="home">Nieuw schema</button></div>';
@@ -1465,6 +1481,8 @@ document.addEventListener('click', e=>{
   else if(a==='copy') copyReport();
   else if(a==='file') saveFile();
   else if(a==='odsave') opslaanInProject();
+  else if(a==='losbij') losToevoegen();
+  else if(a==='losweg') losVerwijderen();
   else if(a==='clearask'){ S.clearAsk=true; render(); }
   else if(a==='clearno'){ S.clearAsk=false; render(); }
   else if(a==='clearyes'){ S.saved=[]; S.clearAsk=false; S.run.savedAt=null; melding=null; save(); render(); toast('Verslag leeggemaakt'); }
