@@ -94,6 +94,22 @@ h2.groep{font:700 18px/1.3 var(--f-display);margin:26px 0 12px;padding-bottom:8p
 .woning button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .woning p{flex-basis:100%;color:var(--muted);font-size:13.5px}
 
+.bewaar{margin-top:18px}
+.bewaar h2{font:600 15px/1.4 var(--f-body);margin:0 0 8px}
+.bewaar>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bewaar button{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--surface);border:2px solid var(--line);border-radius:12px;padding:11px 13px;min-width:0}
+.bewaar b{font-weight:600}
+.bewaar small{font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
+.bewaar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.bewaar button[aria-pressed=true] small{color:inherit}
+.kieskop{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.vak .kieskop input{flex:none;width:24px;height:24px;margin:1px 0 0;accent-color:var(--accent)}
+.kieskop b{display:block;font:700 17px/1.35 var(--f-display)}
+.kieskop small{font-size:13.5px;color:var(--muted)}
+.adresgroep{margin-top:26px} .adresgroep>.kieskop{padding-bottom:10px;border-bottom:2px solid var(--accent)} .adresgroep>.kieskop input{flex:none;width:24px;height:24px;margin:1px 0 0;accent-color:var(--accent)} .adresgroep>.kieskop b{overflow-wrap:anywhere}
+.adresgroep .entry .kieskop b{font-size:16px}
+#laterknoppen{margin-top:16px} #laterknoppen .rijknop{margin-top:8px}
+
 /* vraagpaneel */
 .paneel{background:var(--brand);color:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 24px rgba(67,45,106,.22)}
 @media (prefers-color-scheme:dark){.paneel{border:1px solid #6a559a}}
@@ -248,10 +264,10 @@ dialog::backdrop{background:rgba(15,10,30,.6)}
       <div class="adresrij"><label>Postcode<input id="pc" type="text" autocomplete="off" placeholder="3011 AH"></label><label>Huisnummer<input id="hn" type="text" autocomplete="off" placeholder="4"></label><button type="button" class="knop" data-act="zoekadres">Zoek</button></div>
       <button type="button" class="knop" data-act="locatie">📍 Huidige locatie gebruiken</button>
       <p class="adresmeld" id="adresmeld" role="status" hidden></p>
-      <label>Project / adres<input id="project" type="text" autocomplete="off"></label>
+      <label><span id="project-label">Project / adres</span><input id="project" type="text" autocomplete="off"></label>
     </div>
   </div>
-  <div class="knoppen"><button type="button" class="knop vol" data-act="opslaan" id="knop-opslaan">Opslaan in verslag</button><button type="button" class="knop" data-act="losse" id="knop-losse">PDF van alleen dit schema</button></div></div></dialog>
+  <div class="knoppen"><button type="button" class="knop vol" data-act="opslaan" id="knop-opslaan">Opslaan in verslag</button><button type="button" class="knop" data-act="bewaarlater" id="knop-later">Bewaar, project kies ik later</button><button type="button" class="knop" data-act="losse" id="knop-losse">PDF van alleen dit schema</button></div></div></dialog>
 <dialog id="od-overlay" aria-labelledby="od-titel"><div class="venster"><header><h2 id="od-titel">Kies het project</h2></header><div class="inh"><div class="od-pad" id="od-pad">OneDrive</div><div class="od-lijst" id="od-lijst"></div></div><div class="knoppen"><button type="button" class="knop vol" id="od-ok">Dit project gebruiken</button><button type="button" class="knop" id="od-terug">↑ Map omhoog</button><button type="button" class="knop" id="od-annuleer">Annuleren</button></div></div></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 
@@ -726,7 +742,7 @@ const isoDate = () => { const d=new Date(), p=n=>String(n).padStart(2,'0'); retu
 
 const STORE='visser-beslisschemas-v2';   // eigen opslag, los van versie 1
 function load(){ try{ const s=JSON.parse(localStorage.getItem(STORE)); if(s && s.run && s.saved) return s; }catch(e){} return null; }
-function save(){ try{ localStorage.setItem(STORE, JSON.stringify(S)); }catch(e){} }
+function save(){ try{ localStorage.setItem(STORE, JSON.stringify(S)); return true; }catch(e){ return false; } }
 
 function newRun(flow){ return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), ruimte:'', notitie:'', steps:[{kind:'flow', flow}], cur:flow+'.'+FLOWS[flow].start, stack:[], helpers:{}, savedAt:null, tab:flow}; }
 let S = load() || {project:'', saved:[], run:newRun('route'), view:'home'};
@@ -967,14 +983,20 @@ function entryText(e,i){
 }
 function maakEntry(run){ const n=node(run.cur); return {id:run.id, notitie:(run.notitie||'').trim(), ruimte:(run.ruimte||'').trim()||(KAART[run.tab]||{}).titel||'(zonder naam)', soort:soortRuimte(run), datum:today(), verdict:n.verdict, title:n.title, lines:runLines(run)}; }
 function kopTekst(){ return ['Beslisschema’s ISSO 82.1 (7e druk)','Project: '+(S.project||'–'),'Datum: '+today(), MAKER, ''].join('\n'); }
-function addToReport(){
-  const r=S.run, n=node(r.cur); if(n.type!=='end') return;
-  const e=maakEntry(r), i=S.saved.findIndex(x=>x.id===r.id);
-  if(i>=0) S.saved[i]=e; else S.saved.push(e);   // zelfde beoordeling opnieuw opslaan = bijwerken
-  r.savedAt=Date.now(); save(); render();
-  if(OD && project) opslaanInProject(true);
-  else if(OD){ toast('In het verslag gezet. Kies nog een project.'); zetBalk('let','☁️ Nog niet in OneDrive: kies eerst het project.',[['Kies project',kiesProject]]); }
-  else toast('Opgeslagen in het verslag');
+/* Een uitkomst gaat naar het verslag van het project (en dan naar OneDrive), of naar de lijst "nog zonder project" op dit apparaat. */
+const inLijst=(l,e)=>l.some(x=>x.id===e.id) ? l.map(x=>x.id===e.id?e:x) : l.concat(e);   // zelfde beoordeling opnieuw bewaren = bijwerken
+let bewaarFout=false;
+function bewaar(later){
+  const r=S.run; if(node(r.cur).type!=='end') return;
+  const e=maakEntry(r); e.adres=(S.project||'').trim(); e.woning=wt(); e.dag=isoDate();
+  const eerder=laterLijst().find(x=>x.id===e.id);
+  if(project && !later){ if(eerder){ zetLaterLijst(laterLijst().filter(x=>x!==eerder)); zetWeg(e.id,'xxx',project.pad); } S.saved=inLijst(S.saved,e); }
+  else { if(eerder && eerder.map){ e.map=eerder.map; e.mapAdres=eerder.mapAdres; } zetLaterLijst(inLijst(laterLijst(),e)); }
+  r.savedAt=Date.now(); bewaarFout=!save(); render();
+  if(OD && project && !later){ opslaanInProject(true); return; }
+  if(OD && !bewaarFout) syncLater();
+  if(OD) try{ navigator.storage.persist().catch(()=>{}); }catch(_){}   // vraag de browser deze gegevens niet zelf op te ruimen
+  toast(bewaarFout ? 'Bewaren lukte niet: de opslag van deze browser is vol of staat uit' : OD ? 'Bewaard' : 'Opgeslagen in het verslag');
 }
 function reportText(){
   return kopTekst()+'\n'+S.saved.map((e,i)=>entryText(e,i)).join('\n')+'\nBron: ISSO-publicatie 82.1, 7e druk.\n';
@@ -984,15 +1006,21 @@ async function copyReport(){
   try{ await navigator.clipboard.writeText(t); toast('Verslag gekopieerd'); }
   catch(e){ const pre=$('#reportPre'); if(pre){ const sel=window.getSelection(), rg=document.createRange(); rg.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(rg); } toast('Kopiëren lukte niet — tekst is geselecteerd'); }
 }
-function pdfData(entries){
-  return {project:S.project||'', woning:WT_LABEL[wt()]||'', datum:today(), entries:entries||S.saved,
+function pdfData(entries, zonderProject, vast){
+  let adres=vast?vast.adres:S.project||'', won=vast?vast.woning:wt(), lijst=entries||S.saved;
+  if(zonderProject){   // selectie uit de lijst zonder project: adres en woningtype per uitkomst
+    const as=[...new Set(lijst.map(e=>e.adres||''))], ws=[...new Set(lijst.map(e=>e.woning||''))];
+    adres=as.length===1?as[0]:'Meerdere adressen'; won=ws.length===1?ws[0]:'';
+    if(as.length>1) lijst=lijst.map(e=>Object.assign({},e,{ruimte:e.ruimte+' ('+(e.adres||'adres onbekend')+')'}));
+  }
+  return {project:adres, woning:WT_LABEL[won]||'', datum:today(), entries:lijst,
     maker: window.GAST ? 'Gemaakt met de beslisschema-tool van Visser Inspecties' : 'John Visser · EnergiePrestatie-adviseur',
     ondertitel:'Verslag van de doorlopen schema’s',
     auteur: window.GAST ? 'Visser Inspecties' : 'John Visser – Visser Inspecties', voet: MAKER};
 }
-async function maakPdf(entries){
+async function maakPdf(entries, zonderProject, vast){
   if(!window.BeslisPdf) throw new Error('het PDF-onderdeel is nog niet geladen');
-  return await window.BeslisPdf.maak(pdfData(entries));
+  return await window.BeslisPdf.maak(pdfData(entries, zonderProject, vast));
 }
 async function deelBestand(bytes, name){
   const blob=new Blob([bytes],{type:'application/pdf'});
@@ -1033,14 +1061,17 @@ const OD = !inFrame && !window.GAST && location.origin === VASTE_ORIGIN;
 let project = null;   // {naam, pad} — pad eindigt op 020 AANTEKENINGEN
 let melding = null;
 
-function leesProject(){
+function leesProject(ookAlsLater){
+  if(S.later && !ookAlsLater && !ingebed) return null;
   if(ingebed && VANUIT.pad) return {naam:VANUIT.naam||VANUIT.pad.split('/').slice(-2,-1)[0]||VANUIT.pad, pad:VANUIT.pad};
   for(const sleutel of ['bs_gekozen_project','huismaten_project']){
     try{ const p=JSON.parse(localStorage.getItem(sleutel)||'null'); if(p && p.naam && p.pad && p.naam!==SUBMAP) return p; }catch(e){}
   }
   return null;
 }
-async function graphRefreshToken(){
+let tokenLopend=null;
+function graphRefreshToken(){ return tokenLopend=tokenLopend||haalToken().finally(()=>{ tokenLopend=null; }); }
+async function haalToken(){
   let rt=null; try{ rt=localStorage.getItem('rt'); }catch(e){}
   if(!rt){ const e=new Error('Niet ingelogd bij OneDrive.'); e.code='geen-login'; throw e; }
   let resp;
@@ -1063,7 +1094,9 @@ function herstelBalk(){
 let controleLoopt=false;
 async function controleerOneDrive(){
   if(!OD) return;
+  if(!project){ balkNu=null; herstelBalk(); return; }   // 'ik beslis later': OneDrive is nog niet nodig
   if(controleLoopt) return; controleLoopt=true;
+  const pr=project;
   try{
     zetBalk('','☁️ OneDrive: controleren…');
     const opnieuw=['Controleer',controleerOneDrive], kies=['Kies project',kiesProject];
@@ -1071,19 +1104,29 @@ async function controleerOneDrive(){
     let token;
     try{ token=await graphRefreshToken(); }
     catch(e){ if(e.code==='netwerk') zetBalk('let','⚠️ Microsoft is nu niet bereikbaar.',[opnieuw]); else zetBalk('fout','Niet ingelogd bij OneDrive.',[['Inloggen',()=>VILogin.naarInlog()],opnieuw]); return; }
-    if(!project){ zetBalk('let','☁️ OneDrive verbonden — nog geen project gekozen.',[kies,opnieuw]); return; }
+    if(project!==pr) return;
     let resp;
     try{ resp=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(project.pad),{headers:{Authorization:'Bearer '+token}}); }
     catch(_){ zetBalk('let','⚠️ OneDrive verbonden, maar de projectmap kon niet gecontroleerd worden.',[opnieuw]); return; }
+    if(project!==pr) return;
     if(resp.ok){
-      const st=opslagStatus();
+      let ver;
+      try{ ver=await leesGegevens(token,pr.pad); }
+      catch(e){ if(project===pr) zetBalk('let','⚠️ '+(e.message||e)+'. Er wordt nu niets overschreven.',[opnieuw]); return; }
+      if(project!==pr) return;
+      if(ver && !opslaanBezig){
+        const weg=wegIds(pr.pad); S.saved=voegSamen(S.saved,ver.uitkomsten,weg); if(!wt() && ver.woning){ S.wtype=S.wtype||{}; S.wtype[S.logKey]=ver.woning; }
+        if(!weg.size && S.saved.every(e=>e.od)){ const d=new Date(ver.tijd); S.opslag=S.opslag||{}; S.opslag[pr.pad]={vinger:vingerafdruk(), aantal:S.saved.length, ids:S.saved.map(e=>e.id), naam:ver.pdf, tijd:isNaN(d)?'':d.toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}; }
+        save(); ververs();
+      }
+      const st=!ver && S.saved.length ? 'achter' : opslagStatus();
       if(st==='bij') toonOpgeslagen();
       else if(st==='achter'){ zetBalk('ok','✅ OneDrive verbonden · project: '+project.naam,[['Wijzig project',kiesProject],opnieuw]); controleLoopt=false; opslaanInProject(true); return; }
       else zetBalk('ok','✅ OneDrive verbonden · project: '+project.naam,[['Wijzig project',kiesProject],opnieuw]);
     }
     else if(resp.status===404) zetBalk('fout','❌ Projectmap niet gevonden in OneDrive: '+project.pad,[kies,opnieuw]);
     else zetBalk('fout','❌ OneDrive gaf een fout ('+resp.status+').',[opnieuw]);
-  } finally { controleLoopt=false; }
+  } finally { controleLoopt=false; if(project!==pr) controleerOneDrive(); }
 }
 async function odHaalItems(mapId){
   const token=await graphRefreshToken();
@@ -1108,7 +1151,7 @@ function kiesOnedriveMap(){
       padEl.textContent=huidigPad(); terug.disabled=stapel.length===0; ok.disabled=true;
       lijst.innerHTML='<div class="od-leeg">Mappen laden…</div>';
       try{
-        const mappen=(await odHaalItems(huidigId())).filter(i=>i.folder);
+        const mappen=(await odHaalItems(huidigId())).filter(i=>i.folder && i.name!==OPVANG);
         ok.disabled=false; lijst.innerHTML='';
         mappen.forEach(m=>{ const el=document.createElement('div'); el.className='od-item'; el.textContent='📁 '+m.name; el.onclick=()=>{ stapel.push({id:m.id,naam:m.name}); toon(); }; lijst.appendChild(el); });
         if(!lijst.children.length) lijst.innerHTML='<div class="od-leeg">Geen submappen hier.</div>';
@@ -1124,59 +1167,176 @@ function kiesOnedriveMap(){
   });
 }
 /* Verslag per project bewaren, net als in de vorige versie */
+/* ============================================================
+   GEGEVENS IN ONEDRIVE
+   In elke map (projectmap of adresmap onder XXX nog toewijzen) staat naast de PDF een klein gegevensbestand.
+   Daarmee kan een ander apparaat verder waar je gebleven was, en overschrijft de pc het verslag van de telefoon niet.
+   Per uitkomst: od=true → staat in OneDrive. Verwijderde of verplaatste uitkomsten staan in S.weg tot OneDrive is bijgewerkt.
+   ============================================================ */
+const OPVANG='XXX nog toewijzen', XXX=PROJECTEN_ROOT+'/'+OPVANG, GEGEVENS='beslisschemas-v2.json';
+const DRIVE='https://graph.microsoft.com/v1.0/me/drive';
+const padUrl=pad=>DRIVE+'/root:/'+pad.split('/').map(encodeURIComponent).join('/');
+const gf=(token,url,opt)=>fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+token},(opt||{}).headers)}));
+const graphFout=(r,wat)=>new Error(wat+' ('+r.status+')');
+const tekstOf=v=>v==null?'':String(v);
+// alleen bekende velden overnemen uit een gegevensbestand
+function schoon(e){ return {id:tekstOf(e.id), ruimte:tekstOf(e.ruimte), soort:tekstOf(e.soort), datum:tekstOf(e.datum), dag:tekstOf(e.dag), verdict:VERDICT_LABEL[e.verdict]?e.verdict:'res', title:tekstOf(e.title), notitie:tekstOf(e.notitie), adres:tekstOf(e.adres), woning:WT_LABEL[e.woning]?e.woning:'', lines:(Array.isArray(e.lines)?e.lines:[]).map(tekstOf)}; }
+async function leesGegevens(token,pad){
+  const r=await gf(token,padUrl(pad+'/'+GEGEVENS)+':/content',{cache:'no-store'});
+  if(r.status===404) return null;
+  if(!r.ok) throw graphFout(r,'gegevens lezen lukte niet');
+  let j=null; try{ j=JSON.parse(await r.text()); }catch(_){}
+  if(!j || !Array.isArray(j.uitkomsten)) throw new Error('het bestand '+GEGEVENS+' in “'+pad.split('/').slice(-2).join('/')+'” is niet leesbaar');
+  return {pdf:tekstOf(j.pdf), tijd:tekstOf(j.tijd), woning:WT_LABEL[j.woning]?j.woning:'', uitkomsten:j.uitkomsten.map(schoon).filter(e=>e.id)};
+}
+async function zetBestand(token,pad,naam,inhoud,soort,bijDubbel){
+  const r=await gf(token,padUrl(pad+'/'+naam)+':/content?@microsoft.graph.conflictBehavior='+(bijDubbel||'replace'),{method:'PUT',headers:{'Content-Type':soort},body:new Blob([inhoud],{type:soort})});
+  if(!r.ok){ let m='opslaan lukte niet ('+r.status+')'; try{ m=(await r.json()).error.message||m; }catch(_){} throw new Error(m); }
+  return await r.json();
+}
+const zetGegevens=(token,pad,pdf,woning,lijst)=>zetBestand(token,pad,GEGEVENS,JSON.stringify({versie:2,pdf,woning,tijd:new Date().toISOString(),uitkomsten:lijst.map(schoon)},null,1),'application/json');
+/* Eigen lijst en OneDrive samenvoegen. Wat hier nog niet is opgeslagen gaat voor; wat elders is weggehaald, verdwijnt hier ook.
+   ver=null: er is nog geen gegevensbestand, dan moet alles (opnieuw) worden opgeslagen. */
+function voegSamen(hier, ver, weg){
+  if(!ver){ hier.forEach(e=>{ e.od=false; }); return hier.slice(); }
+  const v=new Map(ver.filter(e=>!weg.has(e.id)).map(e=>[e.id,e])), uit=[];
+  hier.forEach(e=>{ if(!e.od) uit.push(e); else if(v.has(e.id)) uit.push(Object.assign({},v.get(e.id),{od:true})); v.delete(e.id); });
+  v.forEach(e=>uit.push(Object.assign({},e,{od:true})));
+  return uit;
+}
+function wegIds(waar){ return new Set((S.weg||[]).filter(w=>w.waar===waar).map(w=>w.id)); }
+function uitProject(id){ if((S.weg||[]).some(w=>w.id===id && w.waar==='xxx')) zetWeg(id,'xxx'); zetWeg(id,project.pad); }
+function zetWeg(id, waar, na){ S.weg=(S.weg||[]).filter(w=>!(w.id===id && w.waar===waar)); S.weg.push({id,waar,na:na||''}); }
+// scherm bijwerken zonder de vraag of rekenhulp waar je in bezig bent te storen
+function ververs(){
+  if(S.view==='run'){ const el=$('#inline'); if(el) el.innerHTML=inlineStatus(); herstelBalk(); }
+  else if((document.activeElement||{}).id==='zoek') herstelBalk();
+  else render();
+}
+
+/* ---- map XXX nog toewijzen ---- */
+let syncBezig=false, syncNog=false, syncFout=null, syncLaatst=0;
+// mapnaam uit het adres; nooit met een postcode beginnen, anders lijkt het een projectmap
+function adresMap(e){
+  if(e.map && e.mapAdres===e.adres) return e.map;
+  let n=(e.adres||'').replace(/[\\/:*?"<>|#%~]/g,' ').replace(/\s+/g,' ').replace(/^[ .]+|[ .]+$/g,'').slice(0,90).replace(/[ .]+$/,'');
+  if(!n) n='Adres onbekend '+(e.dag||isoDate());
+  return /^\d{4}\s?[A-Za-z]{2}\b/.test(n) ? 'Adres '+n : n;
+}
+async function kinderen(token,url){
+  const uit=[]; url+='?$top=200&$select=id,name,folder';
+  while(url){ const r=await gf(token,url); if(r.status===404 && !uit.length) return null; if(!r.ok) throw graphFout(r,'mappen ophalen lukte niet'); const j=await r.json(); uit.push(...(j.value||[])); url=j['@odata.nextLink']; }
+  return uit;
+}
+async function ruimMapOp(token, map){
+  const in_=await kinderen(token,DRIVE+'/items/'+map.id+'/children')||[], eigen=new Set([GEGEVENS,map.geg.pdf]);
+  const weg=async id=>{ const r=await gf(token,DRIVE+'/items/'+id,{method:'DELETE'}); if(!r.ok && r.status!==404) throw graphFout(r,'opruimen lukte niet'); };
+  if(in_.every(x=>eigen.has(x.name))) return weg(map.id);   // naar de prullenbak van OneDrive
+  for(const x of in_) if(eigen.has(x.name)) await weg(x.id);
+  toast('Map “'+map.naam+'” blijft staan: er staan nog andere bestanden in');
+}
+async function syncLater(){
+  if(!OD) return;
+  if(syncBezig){ syncNog=true; return; }
+  syncBezig=true; syncFout=null; ververs();
+  try{
+    if(!navigator.onLine){ const e=new Error('geen internet'); e.code='netwerk'; throw e; }
+    const token=await graphRefreshToken();
+    const lijst=await kinderen(token,padUrl(XXX)+':/children');
+    if(!lijst){ const r=await gf(token,padUrl(PROJECTEN_ROOT)); if(!r.ok) throw graphFout(r,'map “'+PROJECTEN_ROOT+'” niet gevonden'); }
+    const mappen=(await Promise.all((lijst||[]).filter(x=>x.folder).map(async x=>({naam:x.name,id:x.id,geg:await leesGegevens(token,XXX+'/'+x.name)})))).filter(m=>m.geg);
+    // 1. lijst op dit apparaat bijwerken
+    const ver=mappen.flatMap(m=>m.geg.uitkomsten.map(e=>Object.assign(e,{map:m.naam,mapAdres:e.adres})));
+    zetLaterLijst(voegSamen(laterLijst(), lijst?ver:null, wegIds('xxx'))); save();
+    // 2. OneDrive bijwerken: nieuw of gewijzigd erin, verwijderd of gekoppeld eruit
+    const nieuw=laterLijst().filter(e=>!e.od), nieuwIds=new Set(nieuw.map(e=>e.id));
+    const klaar=(S.weg||[]).filter(w=>w.waar==='xxx' && (!w.na || (((S.opslag||{})[w.na]||{}).ids||[]).includes(w.id)));   // pas opruimen als het projectverslag er staat
+    const eruit=new Set(klaar.map(w=>w.id)), gelijk=(a,b)=>a.toLowerCase()===b.toLowerCase(), taken=mappen.map(m=>({m,erbij:[]}));
+    nieuw.forEach(e=>{ const n=adresMap(e); let t=taken.find(t=>gelijk(t.m.naam,n)); if(!t){ t={m:{naam:((lijst||[]).find(x=>x.folder&&gelijk(x.name,n))||{name:n}).name,geg:null},erbij:[]}; taken.push(t); } t.erbij.push(e); });
+    taken.forEach(t=>{ const oud=t.m.geg?t.m.geg.uitkomsten:[]; t.blijft=oud.filter(e=>!eruit.has(e.id) && !nieuwIds.has(e.id)); t.oud=oud.length; });
+    const doen=taken.filter(t=>t.erbij.length || t.blijft.length!==t.oud).sort((a,b)=>b.erbij.length-a.erbij.length);   // eerst toevoegen, dan pas opruimen
+    for(const t of doen){
+      const alles=t.blijft.concat(t.erbij);
+      if(!alles.length){ await ruimMapOp(token,t.m); continue; }
+      const pad=XXX+'/'+t.m.naam, pdf=(t.m.geg&&t.m.geg.pdf)||"Beslisschema's v2 - "+t.m.naam+'.pdf';
+      await zetGegevens(token,pad,pdf,'',alles);
+      t.erbij.forEach(e=>{ e.od=true; e.map=t.m.naam; e.mapAdres=e.adres; }); save();
+      await zetBestand(token,pad,pdf,await maakPdf(alles,true),'application/pdf');
+    }
+    S.weg=(S.weg||[]).filter(w=>!klaar.includes(w)); save();
+    syncLaatst=Date.now();
+  }catch(e){ syncFout=e; }
+  finally{ syncBezig=false; ververs(); if(syncNog){ syncNog=false; syncLater(); } }
+}
+function syncStatusHTML(){
+  if(!OD) return '';
+  const b=(soort,t,k)=>'<div class="balk '+soort+'" role="status"><span>'+esc(t)+'</span>'+(k||'')+'</div>';
+  if(syncBezig) return b('','☁️ Bijwerken met OneDrive…');
+  if(!syncFout) return '';
+  if(syncFout.code==='geen-login'||syncFout.code==='verlopen') return b('let','Niet ingelogd bij OneDrive. Uitkomsten blijven op dit apparaat staan tot je inlogt.','<button type="button" data-act="inloggen">Inloggen</button>');
+  return b('let','OneDrive niet bijgewerkt: '+(syncFout.message||syncFout)+'. Uitkomsten blijven op dit apparaat staan.','<button type="button" data-act="sync">Opnieuw proberen</button>');
+}
+
 const projectSleutel=()=>project?project.pad:'';
-/* Uitkomsten die zonder project zijn bewaard. Kies je in deze tool een project, dan gaan ze mee.
-   Komt het project uit een andere tool (Huismaten), dan vraagt de tool eerst of ze erbij horen. */
-function losseUitkomsten(){ return project && S.logKey ? ((S.logs||{})['']||[]) : []; }
-function losToevoegen(){
-  const los=losseUitkomsten(); if(!los.length) return;
-  S.saved=S.saved.concat(los); S.logs['']=[]; save(); render();
-  if(OD && project) opslaanInProject(true);
+/* ---- "Ik beslis later": uitkomsten zonder project ----
+   Zonder project is S.saved die lijst; met een project staat hij apart in S.logs['']. Beide worden gelijk gehouden met OneDrive (syncLater).
+   Er gaat nooit iets vanzelf naar een project: je vinkt aan wat erbij hoort. */
+function laterLijst(){ return S.logKey ? ((S.logs||{})['']||[]) : S.saved; }
+function zetLaterLijst(l){ if(S.logKey){ S.logs=S.logs||{}; S.logs['']=l; } else S.saved=l; }
+function kiesLater(){
+  S.later=true; melding=null; laatsteFout='';
+  if(project){ wisselProject(null); S.project=''; }
+  save(); render(); controleerOneDrive(); syncLater();
 }
-function losVerwijderen(){
-  const los=losseUitkomsten(); if(!los.length || !confirm('Deze uitkomsten zonder project definitief verwijderen?\n\n'+los.map(e=>'- '+e.ruimte+': '+e.title).join('\n'))) return;
-  S.logs['']=[]; save(); render();
+async function kiesInProject(){
+  const p=project?null:leesProject(true);
+  if(!p) return kiesProject();   // nog geen project, of een ander project kiezen
+  S.later=false; melding=null; wisselProject(p); await laadProjectGegevens(); render(); controleerOneDrive(); return true;
 }
-function losHTML(cls,knop){
-  const los=losseUitkomsten(); if(!los.length) return '';
-  return '<div class="'+cls+'"><span>'+(los.length===1?'Er staat nog 1 uitkomst':'Er staan nog '+los.length+' uitkomsten')+' zonder project: <b>'+los.map(e=>esc(e.ruimte)).join(', ')+'</b>. '+(los.length===1?'Hoort die':'Horen die')+' bij '+esc(project.naam||S.project)+'?</span><button type="button" class="'+knop+'" data-act="losbij">Ja, toevoegen</button><button type="button" class="'+knop+'" data-act="losweg">Verwijderen</button></div>';
+/* aangevinkte uitkomsten naar het gekozen project verplaatsen en het verslag daar opslaan */
+function koppel(ids){
+  if(!project) return;
+  const mee=laterLijst().filter(e=>ids.has(e.id)); if(!mee.length) return;
+  zetLaterLijst(laterLijst().filter(e=>!ids.has(e.id)));
+  mee.forEach(e=>{ S.saved=inLijst(S.saved,schoon(e)); zetWeg(e.id,'xxx',project.pad); });   // map wordt pas opgeruimd als het projectverslag er staat
+  const ws=[...new Set(mee.map(e=>e.woning||''))]; if(!wt() && ws.length===1 && ws[0]){ S.wtype=S.wtype||{}; S.wtype[S.logKey]=ws[0]; }
+  keus=null; melding=null; toonView('verslag'); opslaanInProject(true);
 }
-function wisselProject(nieuw, meenemen){
-  S.logs=S.logs||{};
-  // uitkomsten die nog zonder project in het verslag stonden, gaan mee naar het gekozen project
-  const los=(meenemen && !S.logKey && nieuw) ? S.saved : [], losWt=wt(); S.logs[S.logKey||'']=los.length?[]:S.saved;
+function wisselProject(nieuw){
+  S.logs=S.logs||{}; S.logs[S.logKey||'']=S.saved;
   project=nieuw; S.logKey=projectSleutel();
-  S.saved=(S.logs[S.logKey]||[]).concat(los); if(los.length && losWt && !wt()) S.wtype[S.logKey]=losWt;
+  S.saved=S.logs[S.logKey]||[]; if(!S.logKey) delete S.logs[''];
   save();
 }
 async function kiesProject(){
   try{ await graphRefreshToken(); }
-  catch(e){ if(confirm('Niet ingelogd bij OneDrive. Nu inloggen?')) VILogin.naarInlog(); return; }
-  const keuze=await kiesOnedriveMap(); if(!keuze) return;
+  catch(e){ if(confirm('Niet ingelogd bij OneDrive. Nu inloggen?')) VILogin.naarInlog(); return false; }
+  const keuze=await kiesOnedriveMap(); if(!keuze) return false;
   const delen=keuze.delen;
-  if(!delen.length){ toast('Kies een projectmap, niet de hoofdmap van OneDrive'); return; }
+  if(!delen.length){ toast('Kies een projectmap, niet de hoofdmap van OneDrive'); return false; }
   let naam, doel;
   if(delen[delen.length-1]===SUBMAP && delen.length>=2){ naam=delen[delen.length-2]; doel=delen; }
   else { naam=delen[delen.length-1]; doel=[...delen,SUBMAP]; }
   const nieuw={naam, pad:doel.join('/')};
   try{ localStorage.setItem('bs_gekozen_project',JSON.stringify(nieuw)); }catch(e){}
-  wisselProject(nieuw, true); melding=null;
-  await laadProjectGegevens(); render(); controleerOneDrive();
+  S.later=false; wisselProject(nieuw); melding=null; laatsteFout='';
+  await laadProjectGegevens(); render(); controleerOneDrive(); return true;
 }
 // adres uit projectgegevens.json (door de Projectmap-app geschreven) als projectnaam gebruiken
 async function laadProjectGegevens(){
   if(!project) return;
-  S.project=project.naam;
+  const pr=project; S.project=project.naam;
   try{
     const token=await graphRefreshToken();
     const r=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(project.pad)+'/projectgegevens.json:/content',{headers:{Authorization:'Bearer '+token}});
-    if(r.ok){ const pg=JSON.parse(await r.text()); if(pg && pg.adres) S.project=pg.adres; }
+    if(r.ok){ const pg=JSON.parse(await r.text()); if(pg && pg.adres && project===pr) S.project=pg.adres; }
   }catch(_){}
+  if(project!==pr) return;
   save(); $('#project').value=S.project; if(S.view!=='run' && (document.activeElement||{}).id!=='zoek') render();
 }
 // bijhouden wat er per project is opgeslagen, zodat de balk weet of het verslag bijgewerkt is
 function opslagInfo(){ S.opslag=S.opslag||{}; return project? S.opslag[project.pad] : null; }
-function vingerafdruk(){ return JSON.stringify(S.saved.map(e=>[e.id,e.ruimte,e.title,e.notitie,e.lines])); }
+function vingerafdruk(lijst){ return JSON.stringify((lijst||S.saved).map(e=>[e.id,e.ruimte,e.title,e.notitie,e.lines])); }
 function opslagStatus(){ if(!project || !S.saved.length) return 'leeg'; const i=opslagInfo(); return i && i.vinger===vingerafdruk() ? 'bij' : 'achter'; }
 function toonOpgeslagen(){
   const i=opslagInfo(); if(!i) return;
@@ -1186,46 +1346,61 @@ let opslaanBezig=false, opslaanNogEens=false, laatsteFout='';
 // bevestiging direct onder de knop "Toevoegen aan verslag" (de balk bovenaan valt op de telefoon buiten beeld)
 function inlineStatus(){
   if(!OD) return '';
+  const la=laterLijst().find(e=>e.id===S.run.id);
+  if(la){
+    if(bewaarFout) return '<div class="balk fout" role="status"><span>❌ Niet bewaard: de opslag van deze browser is vol of staat uit. Maak nu een PDF via de knop hierboven.</span></div>';
+    const st=la.od?'<div class="balk opgeslagen" role="status"><span>✅ In OneDrive · '+esc(OPVANG+' / '+(la.map||''))+'</span>':'<div class="balk ok" role="status"><span>📌 Bewaard op dit apparaat, nog niet in OneDrive.</span>';
+    return st+'<button type="button" data-act="later">Bekijk en koppel</button></div>'+(la.od?'':syncStatusHTML());
+  }
+  if(!project) return '';
   let soort, t;
-  if(!project){ soort='let'; t='☁️ Nog niet opgeslagen: kies eerst het project.'; }
-  else if(opslaanBezig){ soort=''; t='☁️ Opslaan in de projectmap…'; }
+  if(opslaanBezig){ soort=''; t='☁️ Opslaan in de projectmap…'; }
   else if(laatsteFout){ soort='fout'; t='❌ Niet opgeslagen: '+laatsteFout; }
   else if(opslagStatus()==='bij'){ const i=opslagInfo(); soort='opgeslagen'; t='✅ Opgeslagen in de projectmap · '+SUBMAP+' · '+i.tijd; }
   else return '';
-  return '<div class="balk '+soort+'" role="status">'+esc(t)+(!project?' <button type="button" data-act="odsave">Kies project</button>':soort==='fout'?' <button type="button" data-act="odsave">Opnieuw proberen</button>':'')+'</div>';
+  return '<div class="balk '+soort+'" role="status">'+esc(t)+(soort==='fout'?' <button type="button" data-act="odsave">Opnieuw proberen</button>':'')+'</div>';
 }
 async function opslaanInProject(stil){
   if(!S.saved.length){ melding={soort:'fout',tekst:'Er staat nog niets in het verslag.'}; render(); return; }
   if(!project){ await kiesProject(); if(!project) return; }
   if(opslaanBezig){ opslaanNogEens=true; return; }
   opslaanBezig=true; laatsteFout='';
-  zetBalk('','☁️ Verslag opslaan in de projectmap…'); render();
-  const vinger=vingerafdruk(), aantal=S.saved.length, pad=project.pad;
+  zetBalk('','☁️ Verslag opslaan in de projectmap…'); ververs();
+  const pr=project, pad=pr.pad, vast={adres:S.project||'', woning:wt()}, standaard=bestandsnaam();
+  const log=()=>S.logKey===pad?S.saved:((S.logs||{})[pad]||[]), zetLog=l=>{ if(S.logKey===pad) S.saved=l; else { S.logs=S.logs||{}; S.logs[pad]=l; } };
   try{
     if(!navigator.onLine) throw new Error('geen internet. Zodra je weer bereik hebt, wordt het automatisch opgeslagen.');
-    const pdf=await maakPdf();
     const token=await graphRefreshToken();
-    const bestaat=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(pad),{headers:{Authorization:'Bearer '+token}});
+    const bestaat=await gf(token,padUrl(pad));
     if(bestaat.status===404) throw new Error('projectmap bestaat niet in OneDrive: '+pad+'. Kies het project opnieuw.');
-    const naam=bestandsnaam();
-    const resp=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(pad)+'/'+encodeURIComponent(naam)+':/content?@microsoft.graph.conflictBehavior=replace',{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/pdf'},body:new Blob([pdf],{type:'application/pdf'})});
-    if(!resp.ok){ let m=resp.statusText; try{ m=(await resp.json()).error.message||m; }catch(_){} throw new Error(m); }
-    const res=await resp.json();
+    // eerst samenvoegen met wat een ander apparaat in dit project heeft gezet
+    const ver=await leesGegevens(token,pad), wegNu=(S.weg||[]).filter(w=>w.waar===pad);
+    zetLog(voegSamen(log(), ver&&ver.uitkomsten, new Set(wegNu.map(w=>w.id)))); save();
+    const lijst=log().slice(), vinger=vingerafdruk(lijst), aantal=lijst.length, bekend=(S.opslag||{})[pad];
+    if(!vast.woning && ver) vast.woning=ver.woning;
+    // staat er al een PDF die deze tool hier niet kent, dan krijgt de nieuwe een andere naam
+    const res=await zetBestand(token,pad,(ver&&ver.pdf)||(bekend&&bekend.naam)||standaard,await maakPdf(lijst,false,vast),'application/pdf',ver||bekend?'replace':'rename');
+    const naam=res.name||standaard;
+    S.opslag=S.opslag||{}; S.opslag[pad]=Object.assign({},bekend,{naam}); save();
+    await zetGegevens(token,pad,naam,vast.woning,lijst);
+    lijst.forEach(e=>{ e.od=true; }); S.weg=(S.weg||[]).filter(w=>!wegNu.includes(w));
     const tijd=new Date().toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
-    S.opslag=S.opslag||{}; S.opslag[pad]={vinger, aantal, tijd, naam:res.name||naam}; save();
-    melding={soort:'ok', tekst:'Opgeslagen in '+project.naam+' / '+SUBMAP+' als “'+(res.name||naam)+'” ('+tijd+').'};
+    S.opslag[pad]={vinger, aantal, tijd, naam, ids:lijst.map(e=>e.id)}; save();
+    if(project===pr) melding={soort:'ok', tekst:'Opgeslagen in '+pr.naam+' / '+SUBMAP+' als “'+naam+'” ('+tijd+').'};
     if(project && project.pad===pad) toonOpgeslagen();
     toast('Opgeslagen in de projectmap');
+    if((S.weg||[]).some(w=>w.waar==='xxx')) syncLater();
   }catch(e){
+    if(project!==pr){ toast('Opslaan in '+pr.naam+' mislukt: '+(e.message||e)); return; }
     laatsteFout=String(e.message||e);
     melding={soort:'fout', tekst:'Niet opgeslagen in OneDrive: '+(e.message||e)+' Het verslag staat nog hier in de tool.'};
     zetBalk('fout','❌ Verslag niet opgeslagen: '+(e.message||e),[['Opnieuw proberen',()=>opslaanInProject()]]);
     if(!stil) toast('Opslaan in de projectmap mislukt');
   }finally{
     opslaanBezig=false;
-    if(opslaanNogEens){ opslaanNogEens=false; opslaanInProject(true); }
+    if(opslaanNogEens){ opslaanNogEens=false; if(project && S.saved.length) opslaanInProject(true); }
   }
-  render();
+  ververs();
 }
 
 function sketchSVG(){
@@ -1288,10 +1463,21 @@ function verderBalk(){
   const f=flowOf(S.run.cur);
   return '<div class="balk"><span>Je was bezig met <b>'+esc((KAART[f]||{}).titel||FLOWS[f].title)+'</b>.</span><button type="button" data-act="verder">Ga verder</button></div>';
 }
+function bewaarKeuzeHTML(){
+  if(!OD || ingebed) return '';
+  const p=project||leesProject(true);
+  return '<div class="bewaar"><h2 id="bewaarkop">Waar bewaar je de uitkomsten?</h2><div role="group" aria-labelledby="bewaarkop">'+
+    '<button type="button" data-act="inproject" aria-pressed="'+!!project+'"><b>In een project</b><small>'+esc(p?p.naam:'Kies de projectmap')+'</small></button>'+
+    '<button type="button" data-act="kieslater" aria-pressed="'+!project+'"><b>Ik beslis later</b><small>In de map “'+OPVANG+'”</small></button></div></div>';
+}
+function laterBalk(){
+  const n=OD?laterLijst().length:0;
+  return n?'<div class="balk let"><span><b>'+n+(n===1?' uitkomst':' uitkomsten')+'</b> nog zonder project.</span><button type="button" data-act="later">Bekijk en koppel</button></div>':'';
+}
 function renderHome(w){
   w.innerHTML='<h1>Beslisschema’s</h1><p class="onder">Beantwoord de vragen en je krijgt de uitkomst volgens de ISSO 82.1.</p>'+
-    '<div class="balk" id="od-status" hidden></div>'+losHTML('balk let','')+verderBalk()+
-    (S.saved.length?'<div class="balk ok"><span>Verslag'+(S.project?' <b>'+esc(S.project)+'</b>':'')+': '+S.saved.length+(S.saved.length===1?' uitkomst':' uitkomsten')+'</span><button type="button" data-act="verslag">Bekijk verslag</button></div>':'')+
+    bewaarKeuzeHTML()+'<div class="balk" id="od-status" hidden></div>'+(project||syncBezig?'':syncStatusHTML())+laterBalk()+verderBalk()+
+    (S.saved.length && (project||!OD)?'<div class="balk ok"><span>Verslag'+(S.project?' <b>'+esc(S.project)+'</b>':'')+': '+S.saved.length+(S.saved.length===1?' uitkomst':' uitkomsten')+'</span><button type="button" data-act="verslag">Bekijk verslag</button></div>':'')+
     '<div class="zoek"><input id="zoek" type="search" aria-label="Zoek een schema op trefwoord" placeholder="Zoek op trefwoord, bijv. berging" autocomplete="off" value="'+esc(S.zoek||'')+'"><button type="button" data-act="wis" id="wis" aria-label="Zoekopdracht wissen"'+(S.zoek?'':' hidden')+'>×</button></div>'+
     '<button type="button" class="schakel" role="switch" aria-checked="'+!!S.detail+'" data-act="detail" id="schakel"><i></i><span>Toon ook schema’s voor detailopname</span></button>'+
     '<div id="lijst">'+lijstHTML()+'</div>';
@@ -1396,9 +1582,36 @@ function renderRun(w){
   w.innerHTML='<div class="balk" id="od-status" style="margin:0 0 14px" hidden></div>'+h; herstelBalk();
 }
 
+/* ---- nog zonder project ---- */
+let keus=null;   // ids van de aangevinkte uitkomsten
+function groepen(){ const g=new Map(); laterLijst().forEach(e=>{ const n=adresMap(e); if(!g.has(n)) g.set(n,[]); g.get(n).push(e); }); return [...g]; }
+function standaardKeus(){ const g=groepen(); return new Set(g.length===1 ? g[0][1].map(e=>e.id) : []); }
+function zetGroepVinkjes(){ groepen().forEach(([,l],i)=>{ const el=document.querySelector('[data-groep="'+i+'"]'); if(!el) return; const n=l.filter(e=>keus.has(e.id)).length; el.checked=n===l.length; el.indeterminate=n>0&&n<l.length; }); }
+function laterKnoppen(){
+  const n=keus.size, uit=n?'':' disabled', tot=laterLijst().length;
+  return '<p class="klein" role="status">'+n+' van '+tot+' aangevinkt</p><div class="rijknop">'+
+    (project?'<button type="button" class="knop vol" data-act="koppelhier"'+uit+'>Zet in '+esc(project.naam)+'</button>':'')+
+    '<button type="button" class="knop'+(project?'':' vol')+'" data-act="koppelkies"'+uit+'>'+(project?'Ander project kiezen':'Kies project en zet erin')+'</button>'+
+    '<button type="button" class="knop" data-act="laterpdf"'+uit+'>PDF van selectie</button><button type="button" class="knop" data-act="home">Naar het overzicht</button></div>';
+}
+function renderLater(w){
+  const l=laterLijst(); keus=keus||standaardKeus(); keus=new Set(l.filter(e=>keus.has(e.id)).map(e=>e.id));
+  w.innerHTML='<h1>Nog zonder project</h1><p class="onder">Vink aan wat bij elkaar hoort en kies het project. Tot die tijd staan ze in OneDrive onder '+esc(XXX)+'.</p>'+syncStatusHTML()+
+    (l.length?'<div id="laterknoppen">'+laterKnoppen()+'</div>'+groepen().map(([naam,g],i)=>'<section class="adresgroep"><label class="kieskop"><input type="checkbox" data-groep="'+i+'"><span><b>'+esc(naam)+'</b><small>'+g.length+(g.length===1?' uitkomst':' uitkomsten')+(g.every(e=>e.od)?'':' · nog niet allemaal in OneDrive')+'</small></span></label>'+
+      g.map(e=>'<div class="vak entry"><label class="kieskop"><input type="checkbox" data-kies="'+esc(e.id)+'"'+(keus.has(e.id)?' checked':'')+'><span><b>'+esc(e.ruimte)+'</b><small>'+esc(e.datum)+'</small></span></label><div class="uit s-'+e.verdict+'">'+esc(e.title)+'</div>'+(e.notitie?'<div class="not">'+esc(e.notitie)+'</div>':'')+
+      '<details><summary>Vragen en antwoorden</summary><pre>'+esc(e.lines.join('\n'))+'</pre></details><div class="meta"><span>'+esc(e.soort||'')+'</span><button type="button" data-act="laterweg" data-id="'+esc(e.id)+'">Verwijder</button></div></div>').join('')+'</section>').join('')
+    :'<div class="vak"><p>Er zijn geen uitkomsten zonder project.</p></div><div class="rijknop"><button type="button" class="knop vol" data-act="home">Naar het overzicht</button></div>');
+  zetGroepVinkjes();
+}
+async function laterPdf(){
+  const l=laterLijst().filter(e=>keus.has(e.id)); if(!l.length) return;
+  const as=[...new Set(l.map(e=>e.adres||''))], naam=("Beslisschema's v2 - "+(as.length===1&&as[0]?as[0]:'zonder project')).replace(/[\\/:*?"<>|]/g,'').slice(0,150)+'.pdf';
+  try{ toast('PDF maken…'); await deelBestand(await maakPdf(l,true), naam); }catch(e){ toast('PDF maken lukte niet: '+(e.message||e)); }
+}
+
 /* ---- verslag ---- */
 function renderVerslag(w){
-  let h='<h1>Verslag</h1><p class="onder">'+esc(S.project||'Nog geen adres ingevuld')+'</p><div class="balk" id="od-status" hidden></div>'+losHTML('balk let','');
+  let h='<h1>Verslag</h1><p class="onder">'+esc(S.project||'Nog geen adres ingevuld')+'</p><div class="balk" id="od-status" hidden></div>'+laterBalk();
   if(!S.saved.length) h+='<div class="vak"><p>Nog geen uitkomsten. Doorloop een schema en kies bij de uitkomst “Notities, opslaan en PDF”.</p></div><div class="rijknop"><button type="button" class="knop vol" data-act="home">Naar het overzicht</button></div>';
   else {
     h+='<div class="rijknop">'+(OD?'<button type="button" class="knop vol" data-act="odsave">Opslaan in projectmap</button>':'')+(inFrame?'':'<button type="button" class="knop'+(OD?'':' vol')+'" data-act="file">PDF downloaden</button>')+'<button type="button" class="knop" data-act="copy">Kopieer tekst</button><button type="button" class="knop" data-act="home">Nieuw schema</button></div>';
@@ -1409,7 +1622,7 @@ function renderVerslag(w){
   }
   w.innerHTML=h; herstelBalk();
 }
-function render(){ const w=$('#work'); if(S.view==='run') renderRun(w); else if(S.view==='verslag') renderVerslag(w); else renderHome(w); }
+function render(){ const w=$('#work'); if(S.view==='run') renderRun(w); else if(S.view==='later' || (S.view==='verslag' && OD && !project)) renderLater(w); else if(S.view==='verslag') renderVerslag(w); else renderHome(w); }
 function toonView(v){ S.view=v; S.clearAsk=false; save(); render(); window.scrollTo({top:0}); }
 function naarKop(){ window.scrollTo({top:0}); const k=$('#kop'); if(k) k.focus({preventScroll:true}); }
 
@@ -1421,8 +1634,13 @@ function adresMelding(t,fout){ const el=$('#adresmeld'); el.textContent=t||''; e
 function zetAdres(a){ S.project=a; save(); $('#project').value=a; }
 function openPdf(){
   $('#ruimte').value=S.run.ruimte||''; $('#notitie').value=S.run.notitie||''; $('#project').value=S.project||''; $('#pc').value=''; $('#hn').value='';
-  adresMelding(!project && S.saved.length && !S.run.savedAt ? 'In het verslag staan al '+S.saved.length+' uitkomst(en). Ander adres? Maak dan eerst het verslag leeg.' : '');
-  $('#knop-opslaan').textContent = OD && project ? 'Opslaan in projectmap' : 'Opslaan in verslag';
+  const al=S.saved.some(e=>e.id===S.run.id);
+  adresMelding(!OD && S.saved.length && !al ? 'In het verslag staan al '+S.saved.length+' uitkomst(en). Ander adres? Maak dan eerst het verslag leeg.' : '');
+  const op=$('#knop-opslaan'), la=$('#knop-later');
+  op.textContent = !OD ? 'Opslaan in verslag' : project ? 'Opslaan in projectmap' : 'Kies project en sla op';
+  la.hidden = !OD || ingebed || !!(project && al);   // staat hij al in het projectverslag, dan alleen bijwerken
+  $('#project-label').textContent = OD && !project ? 'Adres (wordt de naam van de map)' : 'Project / adres';
+  op.classList.toggle('vol', !OD || !!project); la.classList.toggle('vol', !project); la.style.order = project ? '' : '-1';
   $('#knop-losse').hidden=inFrame;
   $('#dlg-pdf').showModal();
 }
@@ -1476,17 +1694,25 @@ document.addEventListener('click', e=>{
   else if(a==='pdf') openPdf();
   else if(a==='zoekadres') zoekAdres();
   else if(a==='locatie') huidigeLocatie();
-  else if(a==='opslaan'){ $('#dlg-pdf').close(); addToReport(); }
+  else if(a==='opslaan'){ $('#dlg-pdf').close(); if(OD && !project) kiesProject().then(ok=>{ if(ok) bewaar(false); else openPdf(); }); else bewaar(false); }
+  else if(a==='bewaarlater'){ $('#dlg-pdf').close(); bewaar(true); }
+  else if(a==='kieslater') kiesLater();
+  else if(a==='inproject') kiesInProject();
+  else if(a==='later'){ keus=null; toonView('later'); syncLater(); }
+  else if(a==='koppelhier') koppel(keus);
+  else if(a==='koppelkies'){ const ids=new Set(keus); kiesProject().then(ok=>{ if(ok) koppel(ids); }); }
+  else if(a==='laterpdf') laterPdf();
+  else if(a==='laterweg'){ const e=laterLijst().find(x=>x.id===t.dataset.id); if(e && confirm('“'+e.ruimte+'” definitief verwijderen? '+(e.od?'Hij verdwijnt ook uit OneDrive.':''))){ zetLaterLijst(laterLijst().filter(x=>x.id!==e.id)); zetWeg(e.id,'xxx'); if(e.id===S.run.id) S.run.savedAt=null; save(); render(); syncLater(); } }
+  else if(a==='sync') syncLater();
+  else if(a==='inloggen') VILogin.naarInlog();
   else if(a==='losse') saveRun();
   else if(a==='copy') copyReport();
   else if(a==='file') saveFile();
   else if(a==='odsave') opslaanInProject();
-  else if(a==='losbij') losToevoegen();
-  else if(a==='losweg') losVerwijderen();
   else if(a==='clearask'){ S.clearAsk=true; render(); }
   else if(a==='clearno'){ S.clearAsk=false; render(); }
-  else if(a==='clearyes'){ S.saved=[]; S.clearAsk=false; S.run.savedAt=null; melding=null; save(); render(); toast('Verslag leeggemaakt'); }
-  else if(a==='del'){ const weg=S.saved.splice(+t.dataset.i,1)[0]; if(weg && weg.id===S.run.id) S.run.savedAt=null; melding=null; save(); render(); if(OD && project && S.saved.length) opslaanInProject(true); }
+  else if(a==='clearyes'){ if(project) S.saved.forEach(e=>uitProject(e.id)); S.saved=[]; S.clearAsk=false; S.run.savedAt=null; melding=null; save(); render(); toast('Verslag leeggemaakt'); }
+  else if(a==='del'){ const weg=S.saved.splice(+t.dataset.i,1)[0]; if(weg && project) uitProject(weg.id); if(weg && weg.id===S.run.id) S.run.savedAt=null; melding=null; save(); render(); if(OD && project && S.saved.length) opslaanInProject(true); }
   else if(a==='addrow' || a==='delrow'){
     const n=node(S.run.cur), d=hData(S.run.cur,n.helper), arr=d[t.dataset.p], leeg=k=>k==='iso'?'ja':k==='mt'?'nee':'';
     if(a==='addrow') arr.push(Object.fromEntries(Object.keys(arr[0]).map(k=>[k,leeg(k)]))); else if(arr.length>1) arr.splice(+t.dataset.i,1); else Object.keys(arr[0]).forEach(k=>arr[0][k]=leeg(k));
@@ -1506,7 +1732,9 @@ function onHelperInput(el){
 }
 document.addEventListener('input', e=>{
   const el=e.target;
-  if(el.id==='zoek'){ S.zoek=el.value; save(); $('#wis').hidden=!el.value; $('#lijst').innerHTML=lijstHTML(); }
+  if(el.dataset && el.dataset.kies){ if(el.checked) keus.add(el.dataset.kies); else keus.delete(el.dataset.kies); $('#laterknoppen').innerHTML=laterKnoppen(); zetGroepVinkjes(); }
+  else if(el.dataset && el.dataset.groep){ const g=groepen()[+el.dataset.groep]; if(g) g[1].forEach(e=>{ if(el.checked) keus.add(e.id); else keus.delete(e.id); const k=[...document.querySelectorAll('[data-kies]')].find(x=>x.dataset.kies===e.id); if(k) k.checked=el.checked; }); $('#laterknoppen').innerHTML=laterKnoppen(); zetGroepVinkjes(); }
+  else if(el.id==='zoek'){ S.zoek=el.value; save(); $('#wis').hidden=!el.value; $('#lijst').innerHTML=lijstHTML(); }
   else if(el.id==='project'){ S.project=el.value; save(); }
   else if(el.id==='ruimte'){ S.run.ruimte=el.value; save(); }
   else if(el.id==='notitie'){ S.run.notitie=el.value; save(); }
@@ -1530,9 +1758,9 @@ if(OD){
   else if((p?p.pad:'')!==S.logKey){ project={naam:'',pad:S.logKey}; wisselProject(p); }
   else project=p;
   if(project) laadProjectGegevens();
-  controleerOneDrive();
-  window.addEventListener('online', controleerOneDrive);
-  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) controleerOneDrive(); });
+  controleerOneDrive(); syncLater();
+  window.addEventListener('online', ()=>{ controleerOneDrive(); syncLater(); });
+  document.addEventListener('visibilitychange', ()=>{ if(document.hidden) return; controleerOneDrive(); if(Date.now()-syncLaatst>60000 || laterLijst().some(e=>!e.od)) syncLater(); });
 }
 render();
 })();
