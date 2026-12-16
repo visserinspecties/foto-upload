@@ -1,0 +1,1522 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Beslisschema's v2</title>
+<meta name="theme-color" content="#432d6a">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Versie 2: overzicht met kaarten → één vraag per scherm → uitkomst met notitie en PDF.
+   Zelfde schema-inhoud en OneDrive-koppeling als beslisschemas.html. */
+:root{
+  --brand:#432d6a; --brand-ink:#fff; --brand-dim:#cfc8e6;
+  --bg:#f4f2f6; --surface:#fff; --ink:#1d1833; --muted:#625c7b; --line:#d9d5e1; --soft:#eeebf3;
+  --accent:#432d6a; --accent-ink:#fff; --accent-soft:#e8e6ed;
+  --ja:#1f7a45; --nee:#b3261e; --geel:#faba00;
+  --warm:#B83E0F; --warm-bg:#FBE9DD; --amber:#855600; --amber-bg:#FAF0D8; --violet:#56636D; --violet-bg:#E7ECEF;
+  --cold:#1B5A9E; --cold-bg:#E2EDF9; --ice:#0F6F86; --ice-bg:#DDF1F5; --ok-bg:#DCF3E3; --ok-ink:#14532D; --ok-lijn:#3E9B5F;
+  --note-bg:#f4f2f6; --focus:#faba00;
+  --f-display:"Merriweather",Georgia,"Times New Roman",serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,-apple-system,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SF Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#14112a; --surface:#1e1a3a; --ink:#efeaff; --muted:#a79fc4; --line:#352f58; --soft:#2a2450;
+  --accent:#b7a9ff; --accent-ink:#14112a; --accent-soft:#2a2450;
+  --warm:#F28C5A; --warm-bg:#3A2117; --amber:#E3B14E; --amber-bg:#342910; --violet:#AEBAC3; --violet-bg:#222C32;
+  --cold:#82B5F2; --cold-bg:#162940; --ice:#6CCFE3; --ice-bg:#12313A; --ok-bg:#123322; --ok-ink:#9BE3B4;
+  --note-bg:#262148; color-scheme:dark;
+}}
+:root[data-theme=dark]{
+  --bg:#14112a; --surface:#1e1a3a; --ink:#efeaff; --muted:#a79fc4; --line:#352f58; --soft:#2a2450;
+  --accent:#b7a9ff; --accent-ink:#14112a; --accent-soft:#2a2450;
+  --warm:#F28C5A; --warm-bg:#3A2117; --amber:#E3B14E; --amber-bg:#342910; --violet:#AEBAC3; --violet-bg:#222C32;
+  --cold:#82B5F2; --cold-bg:#162940; --ice:#6CCFE3; --ice-bg:#12313A; --ok-bg:#123322; --ok-ink:#9BE3B4;
+  --note-bg:#262148; color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--f-body)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+p{margin:0}
+
+.band{background:var(--brand);display:flex;align-items:center;gap:14px;padding:calc(env(safe-area-inset-top,0px) + 12px) max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px))}
+.band .logo{background:none;border:0;padding:0;line-height:0;border-radius:6px}
+.band img{height:38px;width:auto;display:block}
+.labelstreep{height:5px;background:linear-gradient(90deg,#019541 0 16.6%,#54ae32 0 33.3%,#c6d500 0 50%,#ffee02 0 66.6%,#faba00 0 83.3%,#ec670a 0)}
+main{max-width:720px;margin:0 auto;padding:22px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+
+/* overzicht */
+h1{font:700 27px/1.25 var(--f-display);margin:0;text-wrap:balance}
+.onder{color:var(--muted);margin-top:6px}
+.balk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);font-size:14px;overflow-wrap:anywhere}
+.balk button{font-size:13px;font-weight:600;padding:7px 12px;border:1px solid currentColor;background:none;color:inherit;border-radius:8px}
+.balk.ok{background:var(--surface);border:1px solid var(--line)}
+.balk.opgeslagen{background:var(--ok-bg);color:var(--ok-ink);border:1px solid var(--ok-lijn)}
+.balk.fout{background:var(--warm-bg);color:var(--warm)}
+.balk.let{background:var(--amber-bg);color:var(--amber)}
+.zoek{position:relative;margin-top:18px}
+.zoek input{width:100%;padding:14px 44px 14px 16px;border:2px solid var(--line);border-radius:12px;background:var(--surface);font-size:16px}
+.zoek input:focus{border-color:var(--accent);outline:none}
+.zoek input::-webkit-search-cancel-button{display:none}
+.zoek button{position:absolute;right:4px;top:4px;bottom:4px;width:42px;border:0;background:none;color:var(--muted);font-size:22px}
+.schakel{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding:6px 0;background:none;border:0;font-size:15px;text-align:left}
+.schakel i{flex:none;width:46px;height:26px;border-radius:99px;background:var(--muted);position:relative;transition:background .15s}
+.schakel i::after{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;border-radius:50%;background:#fff;transition:transform .15s}
+.schakel[aria-checked=true] i{background:var(--ja)}
+.schakel[aria-checked=true] i::after{transform:translateX(20px)}
+.treffers{margin-top:10px;font-size:14px;color:var(--muted)}
+.treffers button{background:none;border:0;padding:4px 0;color:var(--accent);font-weight:600;text-decoration:underline}
+h2.groep{font:700 18px/1.3 var(--f-display);margin:26px 0 12px;padding-bottom:8px;border-bottom:2px solid var(--accent)}
+.kaarten{display:grid;gap:12px}
+@media (min-width:640px){.kaarten{grid-template-columns:1fr 1fr}}
+.kaart{display:flex;flex-direction:column;gap:6px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;width:100%;box-shadow:0 1px 3px rgba(67,45,106,.08)}
+.kaart:hover{border-color:var(--accent)}
+.kaart b{font:700 16.5px/1.35 var(--f-display)}
+.kaart span.oms{font-size:14.5px;color:var(--muted)}
+.kaart span.bron{font-size:13px;color:var(--muted)}
+.kaart span.start{margin-top:auto;background:var(--brand);color:#fff;font-weight:600;border-radius:9px;padding:11px;text-align:center}
+.nieuw{display:inline-block;font:600 11.5px/1 var(--f-body);background:var(--geel);color:#2b1d00;border-radius:5px;padding:4px 6px;margin-left:6px;vertical-align:2px}
+.kaart.wegwijs{flex-flow:row wrap;align-items:center;gap:4px 14px;margin-top:18px;border:2px solid var(--accent)}
+.kaart.wegwijs div{flex:1 1 220px;display:grid;gap:4px}
+.kaart.wegwijs span.start{margin:0;flex:0 0 auto;padding:11px 18px}
+.woning{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;font-size:14px}
+.woning button{background:var(--surface);border:1.5px solid var(--line);border-radius:99px;padding:9px 14px;font-weight:500}
+.woning button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.woning p{flex-basis:100%;color:var(--muted);font-size:13.5px}
+
+/* vraagpaneel */
+.paneel{background:var(--brand);color:#fff;border-radius:18px;padding:20px;box-shadow:0 8px 24px rgba(67,45,106,.22)}
+@media (prefers-color-scheme:dark){.paneel{border:1px solid #6a559a}}
+.voortgang{height:8px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
+.voortgang i{display:block;height:100%;background:var(--geel);border-radius:99px}
+.regel{display:flex;justify-content:space-between;gap:12px;font-size:14px;color:var(--brand-dim);margin-top:12px}
+.regel b{color:#fff;font-weight:600}
+.paneel h2{font:700 22px/1.4 var(--f-display);margin:22px 0 0;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+.paneel .sub{margin:12px auto 0;max-width:52ch;text-align:center;color:#e9e5f5;font-size:15.5px}
+.janee{display:flex;align-items:stretch;gap:12px;margin-top:26px}
+.janee .kn{flex:1;min-height:62px;border:3px solid transparent;border-radius:14px;color:#fff;font-size:19px;font-weight:600;padding:8px}
+.kn.ja{background:var(--ja)} .kn.nee{background:var(--nee)}
+.kn.hulp{border-color:var(--geel)}
+.kn small{display:block;font-size:12.5px;font-weight:500}
+.info{flex:none;align-self:center;width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:none;color:#fff;font:700 21px/1 var(--f-display)}
+.keuzes{display:grid;gap:10px;margin-top:22px}
+.janee+.keuzes{margin-top:12px}
+.keuze{background:#fff;color:#1d1833;border:3px solid transparent;border-radius:12px;padding:12px 14px;text-align:left;font-weight:600;font-size:16px}
+.keuze small{display:block;font-weight:400;font-size:14px;color:#5a5472}
+.keuze.hulp{border-color:var(--geel)}
+.keuze small.volgens{color:#432d6a;font-weight:600}
+.infobreed{margin:14px auto 0;display:block;border:2px solid #fff;background:none;color:#fff;border-radius:99px;padding:10px 18px;font-weight:600}
+.keuzegroep{margin-top:22px}
+.keuzegroep h3{font-size:14.5px;font-weight:600;margin:0 0 8px;color:#fff}
+.keuzegroep .keuzes{margin:0}
+@media (min-width:640px){.keuzegroep .keuzes{grid-template-columns:1fr 1fr}}
+.acties{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.acties button{flex:1 1 92px;min-height:48px;border:2px solid rgba(255,255,255,.75);background:none;color:#fff;border-radius:99px;padding:8px 10px;font-weight:600;font-size:15px}
+.acties button:hover{background:rgba(255,255,255,.12)}
+.acties button.vol{background:var(--geel);border-color:var(--geel);color:#2b1d00;flex-basis:100%}
+.subbanner{margin-top:16px;background:rgba(255,255,255,.14);border-radius:10px;padding:10px 12px;font-size:14.5px}
+
+/* uitkomst */
+.uitkomst{background:var(--surface);color:var(--ink);border-radius:12px;padding:18px;margin-top:18px}
+.uitkomst .soort{display:inline-block;font-size:13.5px;font-weight:600;border-radius:6px;padding:4px 9px}
+.uitkomst h2{text-align:left;margin:10px 0 8px;color:var(--ink)}
+.uitkomst ul{margin:10px 0 0;padding-left:20px}
+.uitkomst li{margin-bottom:5px}
+.s-tz{background:var(--warm-bg);color:var(--warm)} .s-avr{background:var(--amber-bg);color:var(--amber)} .s-overig{background:var(--violet-bg);color:var(--violet)}
+.s-niet,.s-aor{background:var(--cold-bg);color:var(--cold)} .s-sv,.s-aos{background:var(--ice-bg);color:var(--ice)} .s-zone,.s-res{background:var(--accent-soft);color:var(--accent)}
+
+/* onder het paneel */
+.vak{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:14px;font-size:15px}
+.vak h3,.vak>summary{font:700 15px/1.4 var(--f-display);margin:0}
+.vak>summary{cursor:pointer;color:var(--accent);padding:2px 0}
+.vak>summary+*{margin-top:10px}
+.route{list-style:none;margin:8px 0 0;padding:0}
+.route li{border-top:1px solid var(--line)}
+.route li.fl{font-size:13.5px;font-weight:600;color:var(--accent);padding:10px 0 6px}
+.route button,.route div.r{display:flex;justify-content:space-between;gap:12px;width:100%;background:none;border:0;text-align:left;padding:10px 0}
+.route button:hover span{text-decoration:underline}
+.route b{font-weight:600;text-align:right;flex:none;max-width:50%}
+.route small{display:block;color:var(--muted);font-size:13px}
+.voor{margin-top:8px}
+.voor details{border-top:1px solid var(--line);padding:4px 0}
+.voor summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
+.voor ul,.voor ol{margin:4px 0 8px;padding-left:20px}
+.voor table,.endhtml table,.zones{border-collapse:collapse;font-size:14px;margin:8px 0;width:100%}
+.voor th,.voor td,.endhtml th,.endhtml td,.zones th,.zones td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.voor th,.endhtml th,.zones th{background:var(--soft)}
+.zones td.num{text-align:right;font-variant-numeric:tabular-nums}
+.klein,.hint{font-size:13.5px;color:var(--muted)}
+.hint{margin:0 0 10px}
+.tbl{overflow-x:auto}
+.tbl table{min-width:420px}
+.vak .tbl table{border-collapse:collapse;width:100%}
+.vak .tbl th{font-size:13px;font-weight:500;color:var(--muted);text-align:left;padding:4px 6px}
+.vak .tbl td{padding:3px}
+.vak input,.vak select,.venster input,.venster textarea{width:100%;min-width:0;border:1.5px solid var(--line);border-radius:9px;background:var(--surface);padding:10px 11px;font-size:16px}
+.vak .tbl .num input{text-align:right}
+.vak .tbl .zones td{padding:5px 8px}
+.x{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;padding:8px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.fields label,.venster label{display:grid;gap:5px;font-size:14px;font-weight:500}
+.chk{display:flex!important;gap:9px;align-items:center;margin-top:10px}
+.chk input{width:20px;height:20px;flex:none}
+.small-btn{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14px;margin-top:8px}
+.hres{margin-top:12px;background:var(--accent-soft);border-radius:9px;padding:10px 12px}
+.hres:empty{display:none}
+.sketch{max-width:420px;margin:8px auto 0}
+.sketch svg{width:100%;height:auto;display:block}
+
+/* rekenhulp op de telefoon: omschrijving op een eigen regel, maten eronder */
+@media (max-width:560px){
+  #helper .tbl table{min-width:0;display:block} #helper .tbl thead{display:none} #helper .tbl tbody{display:block}
+  #helper .tbl tr{display:flex;flex-wrap:wrap;gap:6px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
+  #helper .tbl td{display:block;padding:0;flex:1 1 64px;min-width:0} #helper .tbl td.br{flex:1 0 100%} #helper .tbl td.sel{flex-grow:2} #helper .tbl td.weg{flex:0 0 auto}
+  #helper .tbl td[data-l]::before{content:attr(data-l);display:block;font-size:13px;color:var(--muted);margin-bottom:2px}
+}
+
+/* vensters */
+dialog{border:0;padding:0;background:none;color:var(--ink);width:min(560px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto}
+dialog::backdrop{background:rgba(15,10,30,.6)}
+.venster{background:var(--surface);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+.venster header{background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 8px 12px 18px}
+.venster header h2{font:700 18px/1.3 var(--f-display);margin:0}
+.venster header button{border:0;background:none;color:#fff;font-size:26px;line-height:1;width:44px;height:44px;flex:none}
+.venster .inh{padding:18px;overflow-y:auto;display:grid;gap:14px}
+.venster .inh h3{font:700 15px/1.4 var(--f-display);margin:0}
+.venster .inh ul{margin:0;padding-left:20px}
+.venster .inh li{margin-bottom:6px}
+.venster .blok{display:grid;gap:8px}
+.venster .blok.let{background:var(--amber-bg);border-radius:10px;padding:12px 14px}
+.venster .blok.gb{background:var(--cold-bg);border-radius:10px;padding:12px 14px}
+.venster textarea{min-height:110px;resize:vertical}
+.venster .knoppen{border-top:1px solid var(--line);padding:14px 18px;display:grid;gap:10px}
+.knop{min-height:48px;border-radius:99px;border:2px solid var(--line);background:var(--surface);font-weight:600;padding:8px 16px}
+.knop.vol{background:var(--brand);border-color:var(--brand);color:#fff}
+.knop:hover{border-color:var(--accent)}
+.knop:disabled{opacity:.5;cursor:default}
+.adresrij{display:grid;grid-template-columns:1fr .8fr auto;gap:8px;align-items:end}
+.adresmeld{font-size:14px;color:var(--muted)}
+.adresmeld.fout{color:var(--warm)}
+.od-pad{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.od-lijst{border:1px solid var(--line);border-radius:10px;max-height:46dvh;overflow-y:auto}
+.od-item{padding:12px;border-bottom:1px solid var(--line);cursor:pointer}
+.od-item:hover{background:var(--accent-soft)}
+.od-leeg{padding:12px;color:var(--muted)}
+
+/* verslag */
+.entry h3{font:700 17px/1.35 var(--f-display);margin:0}
+.entry .uit{margin:8px 0;border-radius:8px;padding:10px 12px;font-weight:600}
+.entry .not{white-space:pre-wrap;background:var(--note-bg);border-radius:8px;padding:10px 12px;margin:8px 0;overflow-wrap:anywhere}
+.entry pre{white-space:pre-wrap;font:13px/1.5 var(--f-mono);overflow-wrap:anywhere;margin:6px 0 0}
+.entry summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
+.entry .meta{font-size:13.5px;color:var(--muted);display:flex;gap:6px;align-items:center;justify-content:space-between}
+.entry .meta button{background:none;border:0;color:var(--muted);text-decoration:underline;padding:8px 0}
+.rijknop{display:grid;gap:10px;margin-top:16px}
+@media (min-width:640px){.rijknop{display:flex;flex-wrap:wrap}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:10px;font-size:15px;z-index:20;width:max-content;max-width:calc(100vw - 32px)}
+.foot{margin-top:30px;font-size:13.5px;color:var(--muted)}
+.foot a{color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script src="assets/home-knop.js" defer></script>
+<script src="assets/login.js"></script>
+<script src="assets/beslisschema-pdf.js" defer></script>
+</head>
+<body>
+<div class="band"><button class="logo" type="button" data-act="home" aria-label="Naar het overzicht met schema's"><img src="assets/logo-wit.png" alt="Visser Inspecties" width="155" height="38"></button></div>
+<div class="labelstreep"></div>
+<main>
+  <div id="work"></div>
+  <p class="foot">Bron: ISSO-publicatie 82.1, 7e druk. De toelichtingen zijn samengevat; bij twijfel geldt de tekst van de publicatie.</p>
+</main>
+<dialog id="dlg-info" aria-labelledby="info-titel"><div class="venster"><header><h2 id="info-titel">Toelichting</h2><button type="button" data-sluit aria-label="Sluiten">×</button></header><div class="inh" id="info-inh"></div><div class="knoppen"><button type="button" class="knop vol" data-sluit>Sluiten</button></div></div></dialog>
+<dialog id="dlg-pdf" aria-labelledby="pdf-titel"><div class="venster"><header><h2 id="pdf-titel">Notities en adres</h2><button type="button" data-sluit aria-label="Sluiten">×</button></header>
+  <div class="inh">
+    <label>Naam van de ruimte of het onderdeel<input id="ruimte" type="text" autocomplete="off" placeholder="bijv. garage links"></label>
+    <label>Notities (mag leeg blijven)<textarea id="notitie" placeholder="bijv. spouw gezien bij de meterkast, foto 12"></textarea></label>
+    <div class="blok">
+      <div class="adresrij"><label>Postcode<input id="pc" type="text" autocomplete="off" placeholder="3011 AH"></label><label>Huisnummer<input id="hn" type="text" autocomplete="off" placeholder="4"></label><button type="button" class="knop" data-act="zoekadres">Zoek</button></div>
+      <button type="button" class="knop" data-act="locatie">📍 Huidige locatie gebruiken</button>
+      <p class="adresmeld" id="adresmeld" role="status" hidden></p>
+      <label>Project / adres<input id="project" type="text" autocomplete="off"></label>
+    </div>
+  </div>
+  <div class="knoppen"><button type="button" class="knop vol" data-act="opslaan" id="knop-opslaan">Opslaan in verslag</button><button type="button" class="knop" data-act="losse" id="knop-losse">PDF van alleen dit schema</button></div></div></dialog>
+<dialog id="od-overlay" aria-labelledby="od-titel"><div class="venster"><header><h2 id="od-titel">Kies het project</h2></header><div class="inh"><div class="od-pad" id="od-pad">OneDrive</div><div class="od-lijst" id="od-lijst"></div></div><div class="knoppen"><button type="button" class="knop vol" id="od-ok">Dit project gebruiken</button><button type="button" class="knop" id="od-terug">↑ Map omhoog</button><button type="button" class="knop" id="od-annuleer">Annuleren</button></div></div></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   INHOUD — beslisschema's
+   ============================================================ */
+const YN = (ja, nee) => [{k:'ja', label:'Ja', to:ja, key:'j'}, {k:'nee', label:'Nee', to:nee, key:'n'}];
+
+/* Gedeelde toelichtingen bij afb. 6.6 en 6.7 (in eigen woorden) */
+const KOELNOTE={h:'Toelichting 1 · actieve koeling', ul:['Actieve koeling gaat aan op koudevraag, dus als het binnen te warm wordt.','Telt wel: compressie- en absorptiekoeling, externe koudelevering, vrije koeling via een bodemwarmtepomp.','Telt niet: een boosterwarmtepomp, of dauwpuntskoeling op de retourlucht van de ventilatie.']};
+const RAAMNOTE={h:'Toelichting 2 · factor raamopeningen', p:['Factor = raamoppervlak / gebruiksoppervlakte (Ag). Onder 0,20 zijn er relatief weinig ramen.']};
+const ZONNOTE={h:'Toelichting 3 · zontoetreding', ul:['Zonwering: volgens §8.8 van de ISSO 82.1.','Zonwerend glas: g-waarde ≤ 0,4.','Voldoende belemmering: beschaduwingsfactor F<sub>sh;obst;juli</sub> &lt; 0,67.','Gevelopeningen op het noorden tellen niet mee.']};
+const KOELLASTNOTE={h:'Toelichting 4 · koelcapaciteit', p:['Aannemelijk bij een dynamische koellastberekening, of een berekening volgens bijlage AA van de NTA 8800. Sla die op in het projectdossier.','Je hoeft niet te controleren of het opgestelde vermogen ook bij die berekening past.']};
+const WOONGEB=['Woningen op de begane grond met een eigen entree horen ook bij het woongebouw.'];
+
+const FLOWS = {
+
+/* ---------- Route-kiezer §6.3.1 – 6.3.3 ---------- */
+route: {
+  tab:'Start', num:'', afb:'§ 6.3.1 – 6.3.3', title:'Route-kiezer',
+  intro:'Kies wat voor ruimte je beoordeelt. De tool stuurt je dan naar de regel of het beslisschema dat erbij hoort. Beoordeel het werkelijke gebruik op het moment van de opname.',
+  start:'r1', order:['r1','r_zolder','r_knie','r_kast'],
+  nodes:{
+    r1:{ type:'q', short:'Soort ruimte', q:'Wat voor ruimte beoordeel je?',
+      sub:'Een ruimte die niet in de lijst staat? Kies de groep die het best past, of begin bij “Overige ruimte”.',
+      options:[
+        {g:'tz', k:'verblijf', label:'Verblijfsruimte', hint:'woonkamer, keuken, slaapkamer, werkkamer', to:'e_tz'},
+        {g:'tz', k:'sanitair', label:'Toilet of badkamer', to:'e_tz'},
+        {g:'tz', k:'verkeer', label:'Eigen gang, hal, overloop of trap', hint:'ook als die naar een ruimte buiten de zone leidt; ook de opgang achter de voordeur van een bovenwoning', to:'e_tz'},
+        {g:'tz', k:'meterkast', label:'Inpandige meterkast', to:'e_tz'},
+        {g:'tz', k:'zwembad', label:'Privé zwembad in de woning', to:'e_tz'},
+        {g:'check', k:'zolder', label:'Zolder', hint:'met of zonder vaste trap', to:'r_zolder'},
+        {g:'check', k:'kast', label:'Kast onder de trap / kelderkast', to:'r_kast'},
+        {g:'check', k:'kelder', label:'Kelder of souterrain', hint:'kelderdefinitie, afb. 6.2', to:'kelder.k1'},
+        {g:'check', k:'garage', label:'Garage of stalling voor auto/motor', hint:'eerst afb. 6.1', to:'garage.g1'},
+        {wg:true, g:'check', k:'opgang', label:'Opgang of trappenhuis', hint:'eigen opgang bovenwoning of gemeenschappelijk', to:'opgang.q1'},
+        {g:'overig', k:'berging', label:'Berging', hint:'inpandig of aangebouwd; toegang van binnen of buiten maakt niet uit', to:'e_overig'},
+        {g:'overig', k:'stalling', label:'Eigen stalling, niet voor motorvoertuigen', hint:'bijv. fietsenberging', to:'e_overig'},
+        {g:'overig', k:'tech', label:'Technische ruimte of stookruimte', hint:'in de woning, of met kleine installaties voor ≤ 500 m² Ag', to:'e_overig'},
+        {g:'overig', k:'vliering', label:'Vliering of zolder zonder vaste trap', to:'e_overig'},
+        {g:'overig', k:'serre', label:'Serre, loggia of balkonafdichting', to:'e_overig'},
+        {g:'overig', k:'meterbuiten', label:'Meterkast die alleen van buiten bereikbaar is', to:'e_overig'},
+        {wg:true, g:'overig', k:'lift', label:'Liftschacht in een woongebouw', hint:'is een overige ruimte, géén sterk geventileerde ruimte', to:'e_overig'},
+        {wg:true, g:'overig', k:'algverkeer', label:'Algemene verkeersruimte woongebouw', hint:'[DETAIL] alleen bij een rapport voor het hele woongebouw', to:'e_overig'},
+        {g:'niet', k:'sterk', label:'Sterk geventileerde ruimte', hint:'niet-afsluitbare openingen naar buiten van samen ≥ 0,2 m²', to:'e_sv'},
+        {g:'niet', k:'industrie', label:'Ruimte met een industriefunctie', to:'e_buiten'},
+        {wg:true, g:'niet', k:'groepberg', label:'Groep bergingen met toegangsgangen', hint:'in een woongebouw of combinatiegebouw — daarna AVR of AOR bepalen', to:'e_groepberg'},
+        {g:'niet', k:'grotetech', label:'Grote technische ruimte', hint:'installaties voor > 500 m² Ag; niet: meterkast of verdeelruimte per verdieping', to:'e_buiten'},
+        {wg:true, g:'niet', k:'gemeensch', label:'Gemeenschappelijke ruimte van het complex', hint:'bij een label voor één appartement', to:'e_buiten'},
+        {g:'niet', k:'los', label:'Ruimte die niet direct aan de woning grenst', hint:'tuinhuis, vrijstaande schuur — ook als die verwarmd is', to:'e_buiten'},
+        {g:'niet', k:'zorgunit', label:'Tijdelijke mobiele zorgunit', to:'e_buiten'}
+      ],
+      groups:{
+        tz:{t:'Hoort altijd bij de thermische zone · §6.3.1', c:'d-tz'},
+        check:{t:'Eerst een korte check', c:'d-zone'},
+        overig:{t:'Overige ruimte → beslisschema’s 6.3a–c · §6.3.3', c:'d-overig'},
+        niet:{t:'Hoort nooit bij de thermische zone · §6.3.2', c:'d-niet'}
+      },
+      tips:[
+        'Het werkelijke gebruik tijdens de opname telt. Een voormalige garage die compleet met klimaatinstallaties tot slaapkamer is omgebouwd, is een slaapkamer. Staat er alleen een bed in, dan blijft het een garage.',
+        'Appartement: je beoordeelt alleen de ruimten van die ene woning. Gemeenschappelijke ruimten horen nooit bij de rekenzone van een afzonderlijke woning.',
+        'De thermische zone van één woonfunctie ligt in één gebouw. Wordt de woning door een gemeenschappelijke gang in tweeën gedeeld, dan neem je het andere deel ook mee.'
+      ]},
+    r_zolder:{ type:'q', short:'Zolder met vaste trap', q:'Is de zolder beloopbaar, minstens 1,5 m hoog én bereikbaar met een vaste trap?',
+      sub:'Alle drie moeten kloppen.',
+      options: YN('r_knie','e_overig_zolder'),
+      note:{h:'§6.3.1 · zolder', p:['Een beloopbare zolder van minimaal 1,5 m hoog die je vanuit het gebouw met een vaste trap bereikt, hoort per definitie bij de thermische zone.','Een vlizotrap geldt <b>niet</b> als vaste trap.']}},
+    r_knie:{ type:'q', short:'Knieschotten', q:'Zijn de knieschotten én de vloer achter de knieschotten geïsoleerd, met een hogere warmteweerstand dan het dak of de gevel daarachter?',
+      sub:'Geen knieschotten? Kies dan “Nee”.',
+      options:[{k:'ja', label:'Ja', to:'e_knie', key:'j'},{k:'nee', label:'Nee / geen knieschotten', to:'e_tz_zolder', key:'n'}],
+      note:{h:'§6.3.3 · ruimte achter het knieschot', p:['Alleen als de knieschotten <b>en</b> de vloer erachter geïsoleerd zijn en samen beter isoleren dan het dak/de gevel erachter, is de ruimte achter het knieschot een aparte, aangrenzende onverwarmde ruimte.','In alle andere gevallen hoort de hele zolder, inclusief de ruimte achter de knieschotten, bij de thermische zone.']}},
+    r_kast:{ type:'q', short:'Kelderkast', q:'Bereik je de kast vanuit de woning, is hij maximaal 4 m² en ligt de vloer maximaal 150 cm lager dan de woningvloer ernaast?',
+      options: YN('e_tz_kast','kelder.k1'),
+      note:{h:'§6.3.1 · kelderkast', p:['Een kelderkast is een kast die je vanuit de woning bereikt (bijv. onder de trap), van maximaal 4 m², waarbij het hoogteverschil tussen de bovenkant van de woningvloer ernaast en de bovenkant van de afgewerkte kastvloer maximaal 150 cm is. Een kelderkast hoort altijd bij de thermische zone.']}},
+    e_tz:{ type:'end', verdict:'tz', title:'Hoort altijd bij de thermische zone', text:'Volgens §6.3.1 hoort deze ruimte bij de thermische zone, ook als hij niet of maar matig verwarmd wordt.', bullets:['Beoordeel daarna de ruimten die hieraan grenzen.']},
+    e_tz_kast:{ type:'end', verdict:'tz', title:'Kelderkast — hoort bij de thermische zone', text:'Een kelderkast volgens §6.3.1 hoort altijd bij de thermische zone.'},
+    e_tz_zolder:{ type:'end', verdict:'tz', title:'De hele zolder hoort bij de thermische zone', text:'Ook de ruimte achter de knieschotten hoort erbij; die beschouw je niet als aparte onverwarmde ruimte.'},
+    e_knie:{ type:'end', verdict:'tz', title:'Zolder binnen de zone, ruimte achter de knieschotten erbuiten', text:'De zolder zelf hoort bij de thermische zone.', bullets:['De ruimte achter de knieschotten is een aangrenzende onverwarmde ruimte (AOR).','De knieschotten en de vloer erachter vormen hier de thermische schil.']},
+    e_overig:{ type:'end', verdict:'overig', title:'Overige ruimte', text:'Bepaal met de beslisschema’s 6.3a–c of deze ruimte bij de thermische zone hoort.', cont:{flow:'overig', label:'Verder met beslisschema 6.3a'}},
+    e_overig_zolder:{ type:'end', verdict:'overig', title:'Zolder zonder vaste trap — overige ruimte', text:'Bepaal met de beslisschema’s 6.3a–c of de zolder bij de thermische zone hoort.', bullets:['Hoort de zolder erbij, bepaal de gebruiksoppervlakte dan volgens §7.2.1.'], cont:{flow:'overig', label:'Verder met beslisschema 6.3a'}},
+    e_buiten:{ type:'end', verdict:'niet', title:'Valt buiten de thermische zone', text:'Deze ruimte hoort volgens §6.3.2 of §6.3 nooit bij de thermische zone.', bullets:['Grenst de ruimte aan de woning, bepaal dan welk type aangrenzende ruimte het is (afb. 6.4).'], cont:{flow:'aangrenzend', label:'Type aangrenzende ruimte bepalen (6.4)'}},
+    e_groepberg:{ type:'end', verdict:'niet', title:'Groep bergingen — buiten de thermische zone van de woning', text:'Volgens §6.3.2 punt 5 hoort een groep bergingen (inclusief de toegangsgangen) in een woongebouw nooit bij de thermische zone. Daarmee is het een <b>aangrenzende ruimte</b>. Of die verwarmd (AVR) of onverwarmd (AOR) is, bepaal je met afb. 6.4, en daarin vraag 3 met de beslisschema\u2019s 6.3a–c.',
+      bullets:['De isolatie maakt hier het verschil. Is de buitenschil van de bergingen geïsoleerd zoals de gebouwschil en de scheiding met de woning niet, dan komt 6.3b uit op “hoort bij de zone” en is de groep bergingen een <b>AVR</b>.','Isoleer je de scheiding (bijv. het plafond van de bergingen = vloer van de woning erboven) beter dan de buitenschil, dan wordt het via 6.3c een <b>AOR</b>. De vloer gaat dan bij de thermische schil horen en het label van die woning kan daardoor <b>dalen</b>, ondanks de extra isolatie.','Stichting KEGO heeft deze redenering bevestigd (vraag van John Visser over een jaren-80-appartementengebouw: AVR wordt AOR na isolatie van het bergingsplafond). Neem de vraag, het antwoord en de tekening op in het projectdossier.'],
+      cont:{flow:'aangrenzend', label:'AVR of AOR bepalen (6.4)'}},
+    e_sv:{ type:'end', verdict:'sv', title:'Sterk geventileerde ruimte — buiten de thermische zone', text:'Een ruimte met niet-afsluitbare openingen naar buiten van samen minstens 0,2 m² hoort nooit bij de thermische zone.', bullets:['Basisopname: de scheidingsconstructie naar deze ruimte reken je als grenzend aan buitenlucht.','Let op: ramen en deuren in die constructie krijgen dan géén (noemenswaardige) zoninstraling, anders dan bij echte buitenlucht.']}
+  }
+},
+
+/* ---------- Afb. 6.1 Garages ---------- */
+garage: {
+  tab:'Garage', num:'6.1', afb:'Afb. 6.1', title:'Beslisschema garages',
+  intro:'Een garage is een sterk geventileerde ruimte (buiten de thermische zone) óf een ‘overige ruimte’. Met dit schema bepaal je welke van de twee. Is het een overige ruimte, dan beslissen de schema’s 6.3a–c verder.',
+  start:'g1', order:['g1','g2','g3','g4'],
+  nodes:{
+    g1:{ type:'q', short:'Grote ventilatieopening', q:'Zit er in de garage een grote ventilatieopening?',
+      sub:'Eén of meer openingen die <b>niet af te sluiten</b> zijn en in verbinding staan met de buitenlucht, samen minstens <b>0,2 m²</b>.',
+      options: YN('e_sv','g2'),
+      helper:{type:'openingen', key:'g1'},
+      note:{h:'Toelichting 1', p:['Een grote ventilatieopening: één of meerdere niet-afsluitbare openingen in de ruimte, samen minimaal 0,2 m², in verbinding met de buitenlucht.']},
+      tips:['0,2 m² = 2.000 cm², bijvoorbeeld 45 × 45 cm, of een strook van 10 cm hoog over 2 m breed.','Een rooster met schuif of klep is afsluitbaar en telt dus niet mee.']},
+    g2:{ type:'q', short:'Grote toegangsdeur', q:'Heeft de garage een grote toegangsdeur?',
+      sub:'Een enkele of dubbele deur van minstens <b>1,50 m breed</b> én minstens <b>1,75 m hoog</b>.',
+      options: YN('g3','e_overig'),
+      helper:{type:'deur', key:'g2'},
+      note:{h:'Toelichting 2', p:['Een grote toegangsdeur is een enkele of dubbele deur van minimaal 1,50 m breed en minimaal 1,75 m hoog.']}},
+    g3:{ type:'q', short:'Deur luchtdoorlatend', q:'Laat die grote deur lucht door?',
+      sub:'Ja bij een <b>stalen kanteldeur</b>, of bij een deur met openingen van samen minstens <b>0,2 m²</b>.',
+      options: YN('e_sv','g4'),
+      helper:{type:'openingen', key:'g3', kantel:true},
+      note:{h:'Toelichting 3', p:['De grote toegangsdeur is luchtdoorlatend als het een stalen kanteldeur is, of als de deur openingen heeft van in totaal minimaal 0,2 m².']},
+      tips:['Een sectionaaldeur, roldeur of houten kanteldeur telt alleen als luchtdoorlatend als de openingen samen minstens 0,2 m² zijn.']},
+    g4:{ type:'q', short:'Buitenschil slechter dan scheiding', q:'Isoleert de buitenschil van de garage slechter dan de scheiding met de woning?',
+      sub:'Alleen “Ja” als aan <b>beide</b> voorwaarden is voldaan: (1) meer dan 70% van de dichte buitenschil is geïsoleerd, én (2) de gemiddelde R van die buitenschil is <b>kleiner</b> dan de gemiddelde R van de constructies tussen garage en woning.',
+      options: YN('e_sv','e_overig'),
+      helper:{type:'rvergelijk', key:'g4', mode:'kleiner'},
+      note:{h:'Toelichting 4', p:['Voorwaarde 1: meer dan 70% van het totale oppervlak van de dichte uitwendige scheidingsconstructies (wanden, vloeren, panelen en daken) is geïsoleerd.','Voorwaarde 2: de oppervlakte-gewogen gemiddelde thermische weerstand van die dichte buitenschil is kleiner dan de oppervlakte-gewogen gemiddelde thermische weerstand van de constructies tussen de garage en de rekenzone.','Ramen en deuren, in de buitenschil én in de scheiding met de woning, laat je buiten beschouwing. Uitwendig = grenzend aan buitenlucht, kruipruimte, grond, water of een sterk geventileerde ruimte.']},
+      tips:['Is de garage-schil niet voor meer dan 70% geïsoleerd, dan is het antwoord volgens de toelichting “Nee” en wordt de garage een overige ruimte. Schema 6.3a–c bepaalt dan verder.','Gebruik voor R de Rc-waarden die je volgens hoofdstuk 8 voor deze constructies bepaalt.']},
+    e_sv:{ type:'end', verdict:'sv', title:'Sterk geventileerde ruimte — buiten de thermische zone', text:'De garage hoort niet bij de thermische zone.', bullets:['Basisopname: de constructies tussen woning en garage reken je als grenzend aan buitenlucht.','Ramen en deuren in die constructies krijgen géén (noemenswaardige) zoninstraling.']},
+    e_overig:{ type:'end', verdict:'overig', title:'Garage is een ‘overige ruimte’', text:'Bepaal nu met de beslisschema’s 6.3a–c of de garage alsnog bij de thermische zone hoort.', cont:{flow:'overig', label:'Verder met beslisschema 6.3a'}}
+  }
+},
+
+/* ---------- Afb. 6.2 Kelder ---------- */
+kelder: {
+  tab:'Kelder', num:'6.2', afb:'Afb. 6.2', title:'Is het een kelder?',
+  intro:'Kelders zijn overige ruimten (§6.3.3). Met de definitie bij afbeelding 6.2 stel je vast of de ruimte echt een kelder is, of bijvoorbeeld een kelderkast (altijd binnen de zone) of een souterrain.',
+  start:'k1', order:['k1','k_kast','k2','k3','k4'],
+  nodes:{
+    k1:{ type:'q', short:'h1 > 150 cm', q:'Ligt de keldervloer meer dan 150 cm lager dan de woningvloer ernaast (h1 > 150 cm)?',
+      sub:'h1 = hoogteverschil tussen de bovenkant van de aangrenzende vloer van de thermische zone en de bovenkant van de afgewerkte keldervloer.',
+      options: YN('k2','k_kast'), helper:{type:'kelder', key:'kelder', part:'h1'}, sketch:true},
+    k_kast:{ type:'q', short:'Kelderkast?', q:'Bereik je de ruimte vanuit de woning en is hij maximaal 4 m²?',
+      sub:'Dan is het een kelderkast (h1 is al ≤ 150 cm).',
+      options: YN('e_kast','e_geen'),
+      note:{h:'§6.3.1 · kelderkast', p:['Kelderkast: vanuit de woning bereikbaar, maximaal 4 m², hoogteverschil met de woningvloer ernaast maximaal 150 cm. Hoort altijd bij de thermische zone.']}},
+    k2:{ type:'q', short:'Vloer onder maaiveld', q:'Ligt de keldervloer onder het maaiveld?',
+      options: YN('k3','e_geen')},
+    k3:{ type:'q', short:'Bovenliggende vloer onder maaiveld', q:'Ligt de bovenkant van de vloer bóven de kelder ook onder het maaiveld?',
+      sub:'Meestal is dat de begane-grondvloer.',
+      options: YN('e_ja','k4')},
+    k4:{ type:'q', short:'h2 ≤ ½ h1', q:'Steekt die bovenliggende vloer hooguit de helft van h1 boven het maaiveld uit (h2 ≤ ½ × h1)?',
+      sub:'h2 = hoogte van de bovenkant van de bovenliggende vloer boven het maaiveld.',
+      options: YN('e_ja','e_geen'), helper:{type:'kelder', key:'kelder', part:'h2'}, sketch:true,
+      tips:['Loopt het maaiveld af, neem dan de gemiddelde hoogte van de vloer boven het maaiveld.']},
+    e_ja:{ type:'end', verdict:'overig', title:'Kelder — overige ruimte', text:'De ruimte voldoet aan de kelderdefinitie. Bepaal met 6.3a–c of de kelder bij de thermische zone hoort.', cont:{flow:'overig', label:'Verder met beslisschema 6.3a'}},
+    e_kast:{ type:'end', verdict:'tz', title:'Kelderkast — hoort bij de thermische zone', text:'Een kelderkast volgens §6.3.1 hoort altijd bij de thermische zone.'},
+    e_geen:{ type:'end', verdict:'overig', title:'Geen kelder volgens de definitie', text:'Wordt de ruimte als verblijfsruimte gebruikt (bijv. een woonkamer in het souterrain), dan hoort hij altijd bij de thermische zone. Anders behandel je hem als overige ruimte, bijvoorbeeld een souterrain.', cont:{flow:'overig', label:'Verder met beslisschema 6.3a'}}
+  }
+},
+
+/* ---------- Afb. 6.3a–c Overige ruimte ---------- */
+overig: {
+  tab:'Overige ruimte', num:'6.3', afb:'Afb. 6.3a–c', title:'Thermische zone en ‘overige ruimte’',
+  intro:'Begin altijd bij een ruimte die grenst aan een ruimte die al bij de thermische zone hoort, en werk zo naar buiten. Zodra een schema uitsluitsel geeft, sla je de rest over.',
+  start:'a1', order:['a1','a2','a3','b1','b2','b3','b4','c1','c2','c3'],
+  sections:{a1:'Beslisschema 1 · afb. 6.3a', b1:'Beslisschema 2 · afb. 6.3b', c1:'Beslisschema 3 · afb. 6.3c'},
+  nodes:{
+    a1:{ type:'q', sec:'Schema 1 · afb. 6.3a', short:'Grenst aan thermische zone', q:'Grenst de ruimte direct aan een ruimte die al bij de thermische zone hoort?',
+      sub:'Naast, boven of onder. Hoort deze ruimte straks bij de zone, dan kan een ruimte daarachter op zijn beurt in aanmerking komen.',
+      options: YN('a2','e_niet'),
+      tips:['Ruimten die niet direct aan de woning grenzen vallen in principe buiten de thermische zone, ook als ze verwarmd zijn (bijv. een tuinhuis).']},
+    a2:{ type:'q', sec:'Schema 1 · afb. 6.3a', short:'Verwarmd voor verblijf', q:'Wordt de ruimte verwarmd of gekoeld zodat er mensen langdurig kunnen verblijven?',
+      options: YN('e_tz','a3'),
+      note:{h:'Toelichting 1', p:['Het telt alleen als er ook echt mensen langdurig in de ruimte (kunnen) verblijven. Verkeersruimten worden bijvoorbeeld niet verwarmd voor verblijf.','Mobiele verwarming of koeling, zoals een elektrisch kacheltje of een verrijdbare airco, telt niet.']}},
+    a3:{ type:'q', sec:'Schema 1 · afb. 6.3a', short:'Open verbinding', q:'Is er een open verbinding met een ruimte van de thermische zone?',
+      sub:'Een opening die je niet met de aanwezige harde elementen (deur, luik) kunt afsluiten.',
+      options: YN('e_tz','b1'),
+      helper:{type:'kier', key:'a3'},
+      note:{h:'Toelichting 2', ul:['Alleen een gordijn in de opening: geldt als open verbinding.','Deur of luik dat in gesloten stand meer dan 10% van de opening openlaat: geldt als open verbinding.','Deur uit het kozijn gehaald: alleen een open verbinding als ook de scharnieren/bevestiging uit het kozijn zijn verwijderd.']}},
+    b1:{ type:'q', sec:'Schema 2 · afb. 6.3b', short:'Omsloten door isolatie/spouw of glas', q:'Is de ruimte rondom geïsoleerd of heeft hij spouwmuren — of bestaat de buitenschil alleen uit glas?',
+      sub:'“Geïsoleerd of spouw”: meer dan 70% van de dichte buitenschil heeft minimaal 1 cm isolatie of een spouw.',
+      options:[
+        {k:'iso', label:'Ja, isolatie of spouw', hint:'> 70% van de dichte buitenschil', to:'b2', key:'j'},
+        {k:'glas', label:'Ja, alleen raam/glas', hint:'bijv. een volledig beglaasde loggia', to:'b2', key:'g'},
+        {k:'nee', label:'Nee', to:'c1', key:'n'}],
+      helper:{type:'pct70', key:'b1', yes:'iso'},
+      note:{h:'Toelichting 3a en 3b', p:['3a: Er is sprake van isolatie of spouw als meer dan 70% van het netto oppervlak van de dichte uitwendige scheidingsconstructies (wanden, vloeren, panelen en daken) minimaal 1 cm isolatie of een spouw bevat. Ramen en deuren tellen niet mee. Uitwendig = grenzend aan buitenlucht, kruipruimte, grond of water.','NTA 8800 vraagt hiervoor R ≥ 0,36 m²·K/W; dat komt overeen met een spouw of 1 cm isolatie.','3b: “Alleen raam of glas” is bijvoorbeeld een loggia die volledig met ramen/glas is dichtgezet.']}},
+    b2:{ type:'q', sec:'Schema 2 · afb. 6.3b', short:'>10% raam en >30% enkel glas', q:'Zit er veel enkel glas in? Meer dan 10% raamoppervlak in gevel(s) of dak, én is daarvan meer dan 30% enkel glas?',
+      sub:'Beide moeten kloppen voor “Ja”.',
+      options: YN('c1','b3'),
+      helper:{type:'glas', key:'b2'},
+      note:{h:'Toelichting 4', p:['Het gaat om de ramen en deuren in de buitenschil van deze ruimte met een U-waarde (kozijn + glas/deur) van 4,5 W/m²·K of hoger: in de praktijk enkel glas.','Deuren (geïsoleerd of niet) en dubbel glas in een kozijn zitten altijd onder 4,5 W/m²·K en tellen dus niet als enkel glas. Heeft een raam of deur toch een U-waarde boven 4,5, houd dan 4,5 W/m²·K als grens aan.']}},
+    b3:{ type:'q', sec:'Schema 2 · afb. 6.3b', short:'Scheiding geïsoleerd/spouw', q:'Is de scheiding tussen deze ruimte en de thermische zone geïsoleerd of een spouwconstructie?',
+      sub:'Zelfde maatstaf als hiervoor: meer dan 70% van het dichte oppervlak met minimaal 1 cm isolatie of een spouw.',
+      options: YN('b4','e_tz'),
+      helper:{type:'pct70', key:'b3', yes:'ja', label:'Dichte delen van de scheiding met de thermische zone'},
+      note:{h:'Toelichting 3a', p:['Isolatie of spouw: meer dan 70% van het netto dichte oppervlak heeft minimaal 1 cm isolatie of een spouw (R ≥ 0,36 m²·K/W). Ramen en deuren tellen niet mee.']},
+      tips:['Is de scheiding niet geïsoleerd, dan hoort een rondom geïsoleerde ruimte bij de thermische zone: de isolatie ligt dan in de buitenschil van die ruimte.'],
+      gb:['Welke scheiding toets je? Voor het label van één appartement: de constructie tussen de bergingen en dát appartement (bijv. alleen de vloer van de woning erboven). Zo is het in de KEGO-vraag beoordeeld.','Afb. 6.4 vraag 3 spreekt over “het hele gebouw”. Lees je het zo, dan horen ook de wanden naar de woningen ernaast bij de scheiding, en die kunnen de 70% omlaag trekken. Kies één lezing, pas die op alle woningen toe en leg hem vast.','Huidige situatie, plafond bergingen ongeïsoleerd → Nee → AVR. Plafond nageïsoleerd → Ja → door naar vraag 4.']},
+    b4:{ type:'q', sec:'Schema 2 · afb. 6.3b', short:'R scheiding < R buitenschil', q:'Isoleert de buitenschil van de ruimte béter dan de scheiding met de thermische zone?',
+      sub:'In ISSO-termen: is de warmteweerstand van de scheiding <b>kleiner</b> dan die van de buitenschil (omhulling)? Alleen “Ja” als ook meer dan 70% van de buitenschil geïsoleerd is.',
+      options: YN('e_tz','c1'),
+      helper:{type:'rvergelijk', key:'b4', mode:'groter'},
+      gb:['Na-isolatie van het bergingsplafond met een hogere R dan de buitenschil van de bergingen: antwoord Nee → schema 3 → AOR.'],
+      note:{h:'Toelichting 5', p:['Voorwaarde 1: meer dan 70% van het totale oppervlak van de dichte uitwendige scheidingsconstructies (wanden, vloeren, panelen en daken) is geïsoleerd.','Voorwaarde 2: de oppervlakte-gewogen gemiddelde R van die dichte buitenschil is groter dan de oppervlakte-gewogen gemiddelde R van de constructies tussen de ruimte en de rekenzone.','Ramen en deuren laat je in beide buiten beschouwing; het gaat om netto oppervlak. Uitwendig = grenzend aan buitenlucht, kruipruimte, grond, water of een sterk geventileerde ruimte.']}},
+    c1:{ type:'q', sec:'Schema 3 · afb. 6.3c', short:'Omsloten door isolatie/spouw', q:'Is de ruimte rondom geïsoleerd of heeft hij spouwmuren?',
+      sub:'Meer dan 70% van de dichte buitenschil met minimaal 1 cm isolatie of een spouw. Alleen glas telt hier <b>niet</b>.',
+      options: YN('e_niet','c2'),
+      derive:{from:'b1', map:{iso:'ja', glas:'nee', nee:'nee'}},
+      helper:{type:'pct70', key:'b1', yes:'ja'},
+      note:{h:'Toelichting 3a', p:['Zie schema 2: meer dan 70% van het netto dichte buitenoppervlak met minimaal 1 cm isolatie of spouw.']},
+      tips:['Kom je hier met “Ja”, dan is de ruimte in schema 2 afgevallen door veel enkel glas, of omdat de scheiding beter isoleert dan de buitenschil. De ruimte valt dan buiten de zone.']},
+    c2:{ type:'q', sec:'Schema 3 · afb. 6.3c', short:'Scheiding geïsoleerd/spouw', q:'Is de scheiding tussen deze ruimte en de thermische zone geïsoleerd of een spouwconstructie?',
+      options: YN('e_niet','c3'),
+      derive:{from:'b3', map:{ja:'ja', nee:'nee'}},
+      helper:{type:'pct70', key:'b3', yes:'ja', label:'Dichte delen van de scheiding met de thermische zone'},
+      note:{h:'Toelichting 3a', p:['Meer dan 70% van het netto dichte oppervlak met minimaal 1 cm isolatie of een spouw.']}},
+    c3:{ type:'q', sec:'Schema 3 · afb. 6.3c', short:'Vast afgiftesysteem', q:'Zit er in de ruimte een vast verwarmingselement, zoals een radiator, convector of vloerverwarming?',
+      sub:'In ISSO-termen: een gebouwgebonden warmteafgiftesysteem.',
+      options: YN('e_tz','e_niet'),
+      note:{h:'Toelichting 6 en 7', ul:['Een radiator die alleen voor vorstbeveiliging dient, telt niet.','Mobiele verwarming, zoals een elektrisch kacheltje, telt niet.','Een warmteopwekker (cv-ketel, warmtepomp) is géén afgiftesysteem. Een berging met alleen de cv-ketel erin is dus niet verwarmd.']}},
+    e_tz:{ type:'end', verdict:'tz', title:'Ruimte hoort bij de thermische zone', text:'Neem de ruimte op in de thermische zone.', bullets:['Ga verder met de volgende ruimte die hieraan grenst.','Gaat het om een zolder, bepaal de gebruiksoppervlakte dan volgens §7.2.1.']},
+    e_niet:{ type:'end', verdict:'niet', title:'Ruimte hoort niet bij de thermische zone', text:'De constructie tussen deze ruimte en de thermische zone hoort bij de thermische schil.', bullets:['Bepaal nu welk type aangrenzende ruimte het is (afb. 6.4).'], cont:{flow:'aangrenzend', label:'Type aangrenzende ruimte bepalen (6.4)'},
+      contWH:true, bulletsWH:['Woonhuis: schema 6.4 hoef je niet door te lopen. Bepaal alleen nog of de ruimte sterk geventileerd is, en of het een serre (AOS) of een andere onverwarmde ruimte (AOR) is.','Grenst de ruimte aan buren of aan een andere functie (winkel, praktijk, werkplaats)? Gebruik dan wel het volledige schema 6.4.']}
+  }
+},
+
+/* ---------- §6.3.4 + Afb. 6.4 Aangrenzende ruimte ---------- */
+aangrenzend: {
+  tab:'Aangrenzend', num:'6.4', afb:'§ 6.3.4 · afb. 6.4', title:'Onverwarmde of verwarmde aangrenzende ruimte',
+  intro:'Elke ruimte buiten de thermische zone is een aangrenzende ruimte: AVR (verwarmd), AOR (onverwarmd), AOS (onverwarmde serre) of sterk geventileerd. Eerst de vaste regels uit §6.3.4; geven die geen uitsluitsel, dan het schema van afbeelding 6.4.',
+  start:'v0', order:['v0','v_bezoek','v_omsl','d1','d2','d3','d_serre'],
+  sections:{v0:'Vooraf · §6.3.4', d1:'Beslisschema · afb. 6.4', d_serre:'Aanvulling · §6.3.4'},
+  nodes:{
+    v0:{ type:'q', sec:'Vooraf · §6.3.4', short:'Eigen perceel of buren', q:'Ligt de aangrenzende ruimte op hetzelfde bouwperceel, of in een naastgelegen gebouw?',
+      sub:'Boven, onder of naast de woning; bij een appartement ook de buurwoningen in hetzelfde complex.',
+      options:[{k:'eigen', label:'Hetzelfde gebouw / perceel', to:'v_omsl', key:'e'},{k:'buren', label:'Naastgelegen gebouw', hint:'ander bouwperceel', to:'v_bezoek', key:'b'}]},
+    v_bezoek:{ type:'q', sec:'Vooraf · §6.3.4', short:'Kun je de ruimte bezoeken', q:'Kun je de ruimte in het naastgelegen gebouw bezoeken en beoordelen?',
+      sub:'Bijvoorbeeld een publiek toegankelijk gebouw, of een gebouw van dezelfde eigenaar, gebruiker of opdrachtgever.',
+      options: YN('v_omsl','e_avr_buren')},
+    v_omsl:{ type:'q', sec:'Vooraf · §6.3.4', short:'Volledig omsloten door verwarmd', q:'Heeft de ruimte geen verwarmingselement en wordt hij helemaal omsloten door verwarmde ruimten?',
+      sub:'Bijvoorbeeld een volledig inpandige gang tussen verwarmde ruimten.',
+      options: YN('e_avr_omsl','d1'),
+      gb:['Grenzen de bergingen aan buitenlucht, grond of kruipruimte (zoals meestal op de begane grond), dan is het antwoord Nee.'],
+      note:{h:'§6.3.4 · aandachtspunt', p:['Een aangrenzende ruimte zonder afgiftesysteem die volledig door verwarmde ruimten wordt omsloten, beoordeel je als aangrenzende verwarmde ruimte (AVR).']}},
+    d1:{ type:'q', sec:'Afb. 6.4', short:'Sterk geventileerd', q:'Is de aangrenzende ruimte sterk geventileerd?',
+      sub:'Niet-afsluitbare openingen naar buiten van samen minstens <b>0,2 m²</b>, of een garage die volgens afb. 6.1 sterk geventileerd is.',
+      options:[
+        {k:'ja', label:'Ja', to:'e_sv', key:'j'},
+        {k:'nee', label:'Nee', to:'d2', key:'n'},
+        {k:'sub', label:'Het is een garage: bepaal met afb. 6.1', hint:'de uitkomst komt hier terug', wide:true, sub:{flow:'garage', map:{sv:'ja', overig:'nee'}}}],
+      helper:{type:'openingen', key:'d1'},
+      gb:['Een groep bergingen met dichte deuren en hooguit gewone ventilatieroosters is in de regel niet sterk geventileerd. Tel alleen niet-afsluitbare openingen naar buiten.'],
+      tips:['Een liftschacht in een woongebouw is géén sterk geventileerde ruimte.']},
+    d2:{ type:'q', sec:'Afb. 6.4', short:'Jaarrond ≥ 15 °C', q:'Is het in die ruimte het hele jaar door continu minimaal 15 °C?',
+      sub:'Ook als de ruimte niet voor mensen verwarmd wordt, bijvoorbeeld door een productieproces.',
+      options: YN('e_avr15','d3'),
+      note:{h:'§6.3.4 · aandachtspunt', p:['Ruimten met een gebouwgebonden warmteafgiftesysteem vallen niet onder deze regel; die beoordeel je met de volgende vraag.','Merk je de ruimte op grond van de 15 °C als AVR aan, leg dan in het gebouwdossier vast waarom.']}},
+    d3:{ type:'q', sec:'Afb. 6.4', short:'TZ als hele gebouw berekend', q:'Zou de ruimte bij de thermische zone horen als je de energieprestatie van het hele gebouw bepaalt?',
+      sub:'Bepaal dat met de beslisschema’s 6.3a–c, gezien vanuit het gebouw waar de ruimte bij hoort.',
+      options:[
+        {k:'ja', label:'Ja', hint:'→ als verwarmd beschouwen', to:'e_avr', key:'j'},
+        {k:'nee', label:'Nee', hint:'→ als onverwarmd beschouwen', to:'d_serre', key:'n'},
+        {k:'sub', label:'Nog niet bepaald: doorloop 6.3a–c', hint:'de uitkomst komt hier terug', wide:true, sub:{flow:'overig', map:{tz:'ja', niet:'nee'}}}],
+      gb:['Doorloop voor de groep bergingen 6.3a–c, ook al hoort hij volgens §6.3.2 niet bij de zone van de woning. Zo bevestigd door Stichting KEGO.','Het resultaat van 6.3b vraag 3 en 4 hangt af van welke scheiding je toetst (zie de tip daar). Leg je keuze vast.'],
+      tips:['Dit geldt voor elke aangrenzende ruimte, ook voor ruimten uit §6.3.2 zoals een groep bergingen. Stichting KEGO heeft dat bevestigd.'],
+      note:{h:'Toelichting 1', ul:['Hoort de aangrenzende ruimte bij de thermische zone van dat gebouw: beschouw hem als verwarmd. De constructie tussen beide ruimten hoort dan <b>niet</b> bij de thermische schil.','Hoort hij er niet bij: beschouw hem als onverwarmd. De constructie ertussen hoort dan <b>wel</b> bij de thermische schil.']}},
+    d_serre:{ type:'q', sec:'Aanvulling · §6.3.4', short:'Serre?', q:'Is de onverwarmde aangrenzende ruimte een serre?',
+      options: YN('e_aos','e_aor')},
+    e_sv:{ type:'end', verdict:'sv', title:'Sterk geventileerd — als buitenlucht beschouwen', text:'De constructie naar deze ruimte hoort bij de thermische schil.', bullets:['Basisopname: het warmteverlies reken je als bij een constructie grenzend aan buitenlucht.','Ramen en deuren in die constructie krijgen géén (noemenswaardige) zoninstraling.']},
+    e_avr:{ type:'end', verdict:'avr', title:'Aangrenzende verwarmde ruimte (AVR)', text:'De constructie tussen de twee ruimten hoort niet bij de thermische schil.'},
+    e_avr15:{ type:'end', verdict:'avr', title:'Aangrenzende verwarmde ruimte (AVR) — jaarrond ≥ 15 °C', text:'De constructie tussen de twee ruimten hoort niet bij de thermische schil.', bullets:['Leg in het gebouwdossier vast waarom deze onverwarmde ruimte als AVR geldt (bijv. productieproces, gemeten temperatuur).']},
+    e_avr_omsl:{ type:'end', verdict:'avr', title:'Aangrenzende verwarmde ruimte (AVR) — omsloten door verwarmde ruimten', text:'De constructie tussen de twee ruimten hoort niet bij de thermische schil.'},
+    e_avr_buren:{ type:'end', verdict:'avr', title:'Niet te bezoeken: ga uit van een AVR', text:'Voor een ruimte in een naastgelegen gebouw die je niet kunt bezoeken, ga je uit van een aangrenzende verwarmde ruimte.'},
+    e_aor:{ type:'end', verdict:'aor', title:'Aangrenzende onverwarmde ruimte (AOR)', text:'De constructie tussen de twee ruimten hoort bij de thermische schil.', bullets:['[DETAIL] Het warmteverlies naar de AOR kun je berekenen met NTA 8800 §8.4.1. Dan moet je ook de thermische schil van de AOR zelf bepalen, net als bij het energieprestatieplichtige deel.']},
+    e_aos:{ type:'end', verdict:'aos', title:'Aangrenzende onverwarmde serre (AOS)', text:'Basisopname: de constructie grenzend aan de AOS beschouw je als grenzend aan buiten.', bullets:['[DETAIL] Je mag de constructie als grenzend aan buitenlucht beschouwen, of de AOS meenemen voor de zonnewarmtewinst. Dan geef je op: de inpandige dichte oppervlakken (vloer van de serre en de constructie tussen AOS en rekenzone), Aw (raamoppervlak in de buitenschil van de AOS), de g-waarde van dat glas, de kozijnfractie (forfaitair 0,25) en Ac;aos (dichte buitenschil van de AOS). Zie NTA 8800 §7.6.4.']}
+  }
+},
+
+
+/* ---------- Woonhuis: afronding zonder afb. 6.4 (afgeleid) ---------- */
+woonhuis: {
+  tab:'Woonhuis', num:'', afb:'§ 6.3.4 · woonhuis', title:'Aangrenzende ruimte bij een woonhuis',
+  intro:'<b>Bij een woonhuis hoef je schema 6.4 niet door te lopen.</b> De ruimte hoort volgens 6.3a–c niet bij de thermische zone. Er blijven hooguit twee vragen over: is hij sterk geventileerd, en is het een serre?',
+  voor:"<details><summary>Waarom 6.4 hier niet nodig is</summary><ul>\n  <li><b>Vraag 3 van 6.4</b> (hoort de ruimte bij de zone als je het hele gebouw rekent?) heb je net met 6.3a–c beantwoord: bij een woonhuis is het gebouw de woning zelf, dus Nee → onverwarmd.</li>\n  <li><b>Jaarrond ≥ 15 °C</b> komt bij een eigen berging, garage of serre in de praktijk niet voor. Is dat er wél zo (bijv. door een proces), gebruik dan het volledige schema.</li>\n  <li><b>Volledig omsloten door verwarmde ruimten</b> speelt niet: de ruimte heeft een eigen buitenschil.</li>\n  <li><b>Sterk geventileerd</b> is bij een garage al bepaald met afb. 6.1; bij andere ruimten vraagt de tool het hieronder.</li>\n  <li>Grenst de ruimte aan <b>buren of een andere functie</b> (winkel, praktijk, werkplaats), of heeft de woning een gedeelde opgang (beneden-/bovenwoning)? Dan is het geen woonhuis-situatie en gebruik je het volledige schema 6.4.</li></ul></details>",
+  start:'w0', order:['w0','w1'],
+  nodes:{
+    w0:{ type:'q', short:'Sterk geventileerd', q:'Is de ruimte sterk geventileerd?',
+      sub:'Niet-afsluitbare openingen naar buiten van samen minstens <b>0,2 m²</b>.',
+      options: YN('e_sv','w1'), helper:{type:'openingen', key:'w0'}, deriveFn:'garageGeenSv'},
+    w1:{ type:'q', short:'Serre?', q:'Is de onverwarmde aangrenzende ruimte een serre?',
+      options: YN('e_aos','e_aor'), deriveFn:'garageGeenSv'},
+    e_sv:{ type:'end', verdict:'sv', title:'Sterk geventileerd — als buitenlucht beschouwen', text:'De constructie naar deze ruimte hoort bij de thermische schil.', bullets:['Basisopname: het warmteverlies reken je als bij een constructie grenzend aan buitenlucht.','Ramen en deuren in die constructie krijgen géén (noemenswaardige) zoninstraling.']},
+    e_aor:{ type:'end', verdict:'aor', title:'Aangrenzende onverwarmde ruimte (AOR)', text:'De constructie tussen de woning en deze ruimte hoort bij de thermische schil.', bullets:['<b>Woonhuis: schema 6.4 hoef je niet door te lopen.</b>','[DETAIL] Het warmteverlies naar de AOR kun je berekenen met NTA 8800 §8.4.1. Dan moet je ook de thermische schil van de AOR zelf bepalen.']},
+    e_aos:{ type:'end', verdict:'aos', title:'Aangrenzende onverwarmde serre (AOS)', text:'Basisopname: de constructie grenzend aan de AOS beschouw je als grenzend aan buiten.', bullets:['<b>Woonhuis: schema 6.4 hoef je niet door te lopen.</b>','[DETAIL] Je mag de AOS ook meenemen voor de zonnewarmtewinst (NTA 8800 §7.6.4): inpandige dichte oppervlakken, Aw en g-waarde van het glas in de buitenschil, kozijnfractie (forfaitair 0,25) en Ac;aos.']}
+  }
+},
+
+/* ---------- Gezamenlijke opgang (afgeleid, uit vorige versie) ---------- */
+opgang: {
+  tab:'Opgang', num:'', afb:'§ 6.3 · afgeleid', title:'Gezamenlijke opgang / trappenhuis',
+  intro:"Let op: dit is geen schema uit de ISSO. De ISSO heeft hier geen beslisschema voor, alleen losse regels in hoofdstuk 6. Dit schema is door mij samengesteld uit die regels (zie toelichting) en dient als route naar de officiële schema’s 6.3a–c en 6.4. Controleer bij twijfel de tekst in de ISSO.",
+  voor:"<details><summary>Welke regels zijn gebruikt?</summary><ul>\n  <li><b>§6.3.1</b> – Altijd thermische zone: “Opgang (niet-gemeenschappelijk) achter de voordeur van de betreffende bovenwoning” en niet-gemeenschappelijke verkeersroutes die bij de woning horen (gangen, hallen, overlopen).</li>\n  <li><b>§6.3.2</b> – Voor een woning in een appartementencomplex behoren gemeenschappelijke ruimten in het complex nooit tot de rekenzone van de afzonderlijke woning.</li>\n  <li><b>§6.3.3 [DETAIL]</b> – Bij een energieprestatierapport voor een woongebouw als geheel gelden de beslisschema’s voor overige ruimten ook voor de algemene verkeersruimten.</li>\n  <li><b>§6.3.4</b> – Alle ruimten buiten de thermische zone beschouw je als aangrenzende ruimten (AVR, AOR, AOS, sterk geventileerd); een aangrenzende ruimte zonder afgiftesysteem die volledig door verwarmde ruimten wordt omsloten (bijvoorbeeld een volledig inpandige gang) is AVR.</li>\n  <li><b>§7.1.1.1</b> – Meerdere woningen in stapelvorm met een gedeelde verkeersroute tussen straat en woningentrees: woongebouw of woning in een woongebouw. Beneden-/bovenwoningen (BeBo) zijn ook woningen in een woongebouw.</li>\n  <li><b>§7.1.1</b> – Een kleine vloeroppervlakte van de opgang van een bovenwoning telt niet als significante vloer.</li>\n  <li><b>§7.2.2</b> – Bij een bovenwoning behoort de opgang achter de voordeur tot de rekenzone en telt als aparte bouwlaag.</li></ul></details>",
+  start:'q1', order:['q1','q2','q3'],
+  nodes:{
+    q1:{ type:'q', short:'Eigen opgang bovenwoning', q:"Ligt de opgang achter de eigen voordeur van de bovenwoning, en wordt hij alleen door deze woning gebruikt (niet-gemeenschappelijk)?", options: YN('e_tz','q2')},
+    q2:{ type:'q', short:'Gemeenschappelijke opgang', q:"Is de opgang of het trappenhuis een gemeenschappelijke verkeersruimte, gedeeld door meerdere woningen?", options: YN('q3','e_geen')},
+    q3:{ type:'q', short:'Rapport hele woongebouw', q:"Stel je het energieprestatierapport op voor het woongebouw als geheel?", options: YN('e_gebouw','e_woning')},
+    e_tz:{ type:'end', verdict:'tz', title:"Opgang behoort tot de thermische zone van de bovenwoning", text:"Je beschouwt de opgang als aparte bouwlaag (§7.2.2). Een kleine vloeroppervlakte van de opgang telt niet als significante vloer (§7.1.1)."},
+    e_geen:{ type:'end', verdict:'overig', title:"Geen gemeenschappelijke opgang", text:"Bepaal de ruimte met het thermische-zone-schema (overige ruimte).", cont:{flow:'overig', label:'Verder met beslisschema 6.3a'}},
+    e_gebouw:{ type:'end', verdict:'overig', title:"Algemene verkeersruimte van het woongebouw: bepaal met de schema’s voor overige ruimten of deze tot de thermische zone van het woongebouw behoort", text:"Geldt specifiek voor een energieprestatierapport voor het woongebouw als geheel (§6.3.3 [DETAIL]).", cont:{flow:'overig', label:'Verder met beslisschema 6.3a'}},
+    e_woning:{ type:'end', verdict:'niet', title:"Gemeenschappelijke opgang behoort nooit tot de rekenzone van de woning: beschouw hem als aangrenzende ruimte", text:"Bepaal met het schema voor aangrenzende ruimten of de opgang als verwarmd (AVR), onverwarmd (AOR) of sterk geventileerd moet worden beschouwd. Een opgang die volledig door verwarmde ruimten wordt omsloten, is AVR (§6.3.4).", cont:{flow:'aangrenzend', label:'AVR of AOR bepalen (6.4)'}}
+  }
+},
+
+/* ---------- Afb. 8.14 Rc bij renovatie / aanbouw (uit vorige versie) ---------- */
+rc: {
+  tab:'Rc renovatie', num:'8.14', afb:'§ 8.7.2.1 · afb. 8.14', title:'Rc bij renovatie of later aangebouwd deel',
+  intro:"Gebruik dit schema als het gebouw of een deel van het gebouw is gerenoveerd, of als er een aanbouw is geplaatst en de Rc-waarde via de bouwjaarklasse bepaald moet worden. Het bouwjaar van het gebouw is het oorspronkelijke bouwjaar; het jaar van renovatie of aanbouw gebruik je alleen volgens dit schema.",
+  voor:"<details><summary>Volgorde bij het bepalen van de Rc-waarde (§8.7.2)</summary><ol>\n  <li>Ter plekke bij de betreffende constructie de isolatiedikte meten.</li>\n  <li>Isolatiedikte bepalen uit tekeningen, rekeningen of ander bewijsmateriaal dat bij het gebouw hoort (met adres). Ter plekke controleren of de aangegeven dikte aannemelijk is.</li>\n  <li>Rc-waarde bepalen op basis van de bouwjaarklasse.</li></ol>\n  <p>Aantoonbaar nageïsoleerd in de spouw, maar spouwdikte niet vast te stellen? Ga uit van tabel 8.26:</p>\n  <table><tr><th>Bouwjaar</th><th>Dikte van de spouw</th></tr><tr><td>1930 tot 1970</td><td>40 mm</td></tr><tr><td>1970 tot en met 1985</td><td>70 mm</td></tr><tr><td>Na 1985</td><td>100 mm</td></tr></table>\n  <p class=\"klein\">Dikte uit tekeningen alleen gebruiken als die gemaatvoerd of op schaal zijn én ander bewijs bevestigt dat de dikte is toegepast. Een Rc-waarde op een rekening of tekening mag je niet gebruiken, tenzij een gecontroleerde verklaring bevestigt dat die klopt.</p></details>\n  <details><summary>Hoofdgebouw en later aangebouwd deel</summary><p>Het hoofdgebouw is het oorspronkelijke bouwdeel (zonder aanbouwen), voor zover dit ook het grootste deel van het te beoordelen gebouw betreft. Is een later aangebouwd deel groter, dan kan het zijn dat het oorspronkelijke bouwdeel niet meer het hoofdgebouw is.</p></details>",
+  start:'q1', order:['q1','q2','q3','q4'],
+  nodes:{
+    q1:{ type:'q', short:'Isolatie vast te stellen', q:"Is isolatie vast te stellen?", options: YN('q2','e1')},
+    q2:{ type:'q', short:'Dikte vast te stellen', q:"Is de dikte van de isolatie vast te stellen?", options: YN('e2','q3')},
+    q3:{ type:'q', short:'Jaar renovatie/aanbouw bekend', q:"Is het jaar van renovatie of aanbouw bekend?", options: YN('q4','e3')},
+    q4:{ type:'q', short:'Geïsoleerd volgens eis dat jaar', q:"Is geïsoleerd volgens de eis van de bouwregelgeving in het betreffende jaar?", options: YN('e4','e5'), note:{h:'Toelichting 1', p:["Bewijs dat tijdens de renovatie of aanbouw is geïsoleerd conform de eisen die toen golden, moet je in het projectdossier opnemen."]}, tips:["Voorbeeld: een gebouw is in 1995 volledig gerenoveerd, de isolatiedikte van de gevel is niet te bepalen en er is geen bewijs dat de Rc-waarde van de gevel voldoet aan het Bouwbesluit van 1995. Voor de gevel houd je dan bouwjaarklasse ‘van 1988 tot 1992’ aan. De hoogst aan te houden bouwjaarklasse in deze situatie is ‘van 1992 tot 2014’ (Rc = 2,5 m²·K/W)."]},
+    e1:{ type:'end', verdict:'res', title:"Bouwjaarklasse is gelijk aan het bouwjaar van het gebouw"},
+    e2:{ type:'end', verdict:'res', title:"Rond de isolatiedikte af op hele cm’s en bepaal de Rc-waarde met tabel 8.11 + formule 8.4"},
+    e3:{ type:'end', verdict:'res', title:"Neem de bouwjaarklasse volgend op de klasse van het bouwjaar van het gebouw", text:"Uitzondering: gebouwen met bouwjaar vóór 1965 – gebruik daarvoor de kolom ‘(na)geïsoleerd’ uit tabel 8.9.", html:"<table><tr><th>Constructie</th><th>Spouw</th><th>Rc isolatie onbekend of afwezig</th><th>Rc (na)geïsoleerd</th></tr>\n<tr><td rowspan=\"2\">Gevels</td><td>Spouw</td><td>0,35</td><td>0,85</td></tr><tr><td>Geen spouw of onbekend</td><td>0,19</td><td>0,69</td></tr>\n<tr><td rowspan=\"2\">Vloer boven kruipruimte of direct op ondergrond; onder maaiveld gelegen uitwendige scheidingsconstructies die de verwarmde binnenruimte scheiden van de grond of een AOR</td><td>Spouw</td><td>0,33</td><td>0,83</td></tr><tr><td>Geen spouw of onbekend</td><td>0,15</td><td>0,65</td></tr>\n<tr><td rowspan=\"2\">Daken en vloeren grenzend aan de buitenlucht</td><td>Spouw</td><td>0,35</td><td>0,85</td></tr><tr><td>Geen spouw of onbekend</td><td>0,22</td><td>0,72</td></tr></table>\n<p class=\"klein\">Tabel 8.9 – forfaitaire Rc-waarden (m²·K/W), bouwjaar vóór 1965 met niet te bepalen isolatiedikte of zonder isolatie.</p>"},
+    e4:{ type:'end', verdict:'res', title:"Bouwjaarklasse is gelijk aan het jaar van renovatie of de aanbouw", text:"Neem het bewijs op in het projectdossier."},
+    e5:{ type:'end', verdict:'res', title:"Neem de bouwjaarklasse voorafgaand aan de klasse van het jaar van renovatie of aanbouw", text:"Hoogst aan te houden klasse: ‘van 1992 tot 2014’ (Rc = 2,5 m²·K/W). Voorbeeld: volledig gerenoveerd in 1995, geen bewijs → gevel: klasse ‘van 1988 tot 1992’."}
+  }
+},
+
+/* ---------- Afb. 7.3 Renovatiejaar bij infiltratie (uit vorige versie) ---------- */
+infil: {
+  tab:'Infiltratie', num:'7.3', afb:'§ 7.1.4 / 7.1.5 · afb. 7.3', title:'Renovatiejaar bij infiltratie',
+  intro:"Bepalen of het renovatiejaar gebruikt mag worden voor de bepaling van de infiltratie.",
+  start:'q1', order:['q1','q2','q3','q4','q5','q6'],
+  nodes:{
+    q1:{ type:'q', short:'qv;10 gemeten', q:"Is van het betreffende gebouw de luchtdichtheid (qv;10-waarde) gemeten?", options: YN('q2','q3')},
+    q2:{ type:'q', short:'Meting volgens §7.1.5', q:"Voldoet de meting aan de eisen uit paragraaf 7.1.5?", options: YN('e_meting','q3')},
+    q3:{ type:'q', short:'≥ 90% schil nageïsoleerd', q:"Is minimaal 90% van het oppervlak van de schil (grenzend aan buiten) na het bouwjaar naïsoleerd?", options: YN('q4','e_nee'), note:{h:'Toelichting 1 en 2', p:["Als in de thermische schil van de woning geen dak aanwezig is, dan telt het dak van het woongebouw niet mee. Verder geldt dat als het een gebouw is met een doorlopende (balkon)vloer die niet in de renovatie meegenomen kan worden, het oppervlak van de doorsnede van de vloer niet meetelt in de 90%-regel.","Als niet het dak, maar de zoldervloer is geïsoleerd (zolder behoort dan niet tot de rekenzone), volstaat ook de isolatie van de zoldervloer."]}},
+    q4:{ type:'q', short:'≥ 90% isolerend glas + kierdichting', q:"Is bij minimaal 90% van het raamoppervlak het glas vervangen door isolerend glas én is er kierdichting aangebracht bij de te openen ramen?", options: YN('q5','e_nee')},
+    q5:{ type:'q', short:'≥ 90% nieuwe kozijnen', q:"Zijn bij minimaal 90% van het raamoppervlak de kozijnen vervangen door nieuwe kozijnen?", options: YN('e_ja','q6')},
+    q6:{ type:'q', short:'≥ 90% kierdicht muur–kozijn', q:"Is bij minimaal 90% van het raamoppervlak kierdichting tussen muur en kozijn aangebracht, of is de aansluiting tussen muur en kozijn kierdicht als gevolg van naïsolatie van de gevel?", options: YN('e_ja','e_nee'), note:{h:'Toelichting 3', p:["Kierdichting tussen muur en kozijn moet een flexibele en uitzettende afdichting zijn, zoals uitzetband. Uitsluitend afkitten volstaat niet. In geval van naïsolatie van de gevel volstaat spouwmuurisolatie of geïsoleerde voorzetwanden. Bij voorzetwanden moeten ook de dagkant van de wandopening zijn naïsoleerd en/of afgewerkt met plaatmateriaal, en de afwerking van de dagkanten moet naadloos aansluiten op de kozijnen. Er mogen dus geen openstaande naden zichtbaar zijn."]}},
+    e_meting:{ type:'end', verdict:'res', title:"Gebruik de qv;10-waarde voor de infiltratie"},
+    e_ja:{ type:'end', verdict:'res', title:"Renovatiejaar is van toepassing", text:"<b>Renovatiejaar onbekend?</b> Hou dan het eerste jaar uit de volgende hogere jaarklasse (één klasse hoger dan die van het oorspronkelijke bouwjaar) aan. Voorbeeld: bouwjaar 1965, er is energiebesparend gerenoveerd maar het jaar is niet te achterhalen → hou 1970 aan. Jaarklassen: J&lt;1970; 1970≤J&lt;1980; 1980≤J&lt;1990; 1990≤J&lt;2000; 2000≤J&lt;2010; J≥2010.<br><b>Dak en gevel in verschillende perioden geïsoleerd?</b> Dan is het jaar dat leidend is het jaar van het dak (voorbeeld: gevels 1984, dak 1992 → 1992). Bij een woning zonder dak (tussenwoning in appartementsgebouw) is de gevel maatgevend. Zijn maatregelen aan kozijnen en de rest van de gevel in verschillende jaren uitgevoerd, hou dan het oudste jaar aan."},
+    e_nee:{ type:'end', verdict:'res', title:"Renovatiejaar is niet van toepassing"}
+  }
+},
+
+/* ---------- §6.4 + Afb. 6.5 Klimatiseringszones ---------- */
+klimaat: {
+  tab:'Klimatisering', num:'6.5', afb:'§ 6.4 · afb. 6.5', title:'Indelen in klimatiseringszones',
+  intro:'Je splitst de thermische zone alleen in meerdere klimatiseringszones als er verschillende typen klimaatinstallaties voorkomen (verwarming, koeling, ventilatie). Warm tapwater speelt geen rol.',
+  start:'z1', order:['z1','z2','z3','z4','z5'],
+  nodes:{
+    z1:{ type:'q', short:'Eén verwarmingssysteem', q:'Heeft de hele thermische zone één verwarmingssysteem?',
+      sub:'Verschillende systemen = <b>fysiek gescheiden</b> systemen, elk met hun eigen opwekker(s).',
+      options: YN('z2','z2'),
+      note:{h:'Toelichting · verwarming', ul:['Afgifte- en distributiesystemen op dezelfde opwekker(s) zijn één systeem: radiatoren én vloerverwarming op dezelfde ketel = één verwarmingssysteem.','Voorbeeld twee systemen: een deel van het gebouw op een HR-ketel en een fysiek gescheiden deel op een warmtepomp.','Verblijfsruimten zonder verwarmingssysteem neem je op als ruimten met (lokale) elektrische verwarming.','Andere ruimten zonder verwarming (badkamer, toilet, overloop, hal, trapkast) wijs je toe aan de aangrenzende klimatiseringszone: eerst een zone zonder koeling op dezelfde verdieping.']}},
+    z2:{ type:'q', short:'Koeling', q:'Hoe zit het met koeling?',
+      options:[
+        {k:'geen', label:'Nergens koeling', to:'z3', key:'g'},
+        {k:'een', label:'Overal hetzelfde koelsysteem', to:'z3', key:'e'},
+        {k:'deels', label:'Deels gekoeld, of meerdere koelsystemen', to:'z3', key:'d'}],
+      note:{h:'Toelichting · koeling', ul:['Gekoelde en niet-gekoelde ruimten vormen elk een eigen initiële klimatiseringszone.','Afgiftesystemen op dezelfde koudeopwekker zijn één koelsysteem: vloerkoeling én fancoils op dezelfde machine = één systeem.','Voorbeeld twee systemen: een compressiekoelmachine in het ene deel en een WKO in een ander deel.']}},
+    z3:{ type:'q', short:'Eén ventilatiesysteem', q:'Wordt minstens 80% van de gebruiksoppervlakte (Ag) door één en hetzelfde type ventilatiesysteem geventileerd?',
+      options: YN('z4','z4'),
+      note:{h:'Toelichting · ventilatie', ul:['Typen: A natuurlijke toe- en afvoer · B mechanische toevoer, natuurlijke afvoer · C natuurlijke toevoer, mechanische afvoer · D mechanische toe- en afvoer · E gecombineerd.','Verschillende WTW-units met een ander rendement gelden ook als verschillende ventilatiesystemen.','[DETAIL] Bij een woongebouw als geheel mag je een afwijkend systeem van gemeenschappelijke ruimten binnen de thermische zone negeren; die krijgen het systeem van de rest van het gebouw.']}},
+    z4:{ type:'q', short:'Alle drie één systeem', q:'Zijn verwarming, koeling en ventilatie elk één systeem voor de hele thermische zone?',
+      options: YN('e_een','z5'),
+      deriveFn:'klimaatAll'},
+    z5:{ type:'q', short:'Initiële combinaties', q:'Welke initiële combinaties zijn er, en hoe groot is hun gebruiksoppervlakte?',
+      sub:'Een initiële combinatie is een deel van het gebouw met hooguit één verwarmingssysteem, hooguit één koelsysteem, en waarvan minstens 80% van de Ag door één type ventilatiesysteem wordt geventileerd.',
+      options:[{k:'ok', label:'Indeling bepalen', to:'e_combi', wide:true, key:'j'}],
+      helper:{type:'combis', key:'z5', open:true},
+      tips:['Leg de gemaakte keuzes duidelijk en reproduceerbaar vast in het gebouwdossier.']},
+    e_een:{ type:'end', verdict:'zone', title:'De woning bestaat uit één klimatiseringszone', text:'Verwarming, koeling en ventilatie zijn elk één systeem.'},
+    e_combi:{ type:'end', verdict:'zone', title:'Indeling in klimatiseringszones', text:'Elke initiële combinatie is een klimatiseringszone. Een combinatie kleiner dan 10% van de Ag van de grootste mag je bij die grootste voegen.', dyn:'combis'}
+  }
+},
+
+/* ---------- Afb. 11.1 Ventilatiedebiet ---------- */
+debiet: {
+  tab:'Ventilatiedebiet', num:'11.1', afb:'§ 11.4.1 · afb. 11.1', title:'Ventilatiedebiet bij mechanische ventilatie',
+  intro:'Moet je het ventilatiedebiet opnemen, en zo ja: uit welke bron? Je bepaalt het per rekenzone. In de bestaande bouw kom je meestal uit op ‘onbekend’.',
+  start:'v1', order:['v1','v2','v3'],
+  nodes:{
+    v1:{ type:'q', short:'Mechanische afvoer of balans', q:'Is er mechanische afvoer of balansventilatie?',
+      sub:'Systeem C, D of E.',
+      options: YN('v2','e_bbl'),
+      note:{h:'§11.4.1 · geïnstalleerde capaciteit', p:['Het gaat om het debiet dat in de rekenzone geïnstalleerd is.']},
+      tips:['Zit er een <b>zwembad</b> in de rekenzone? Dan geldt altijd debiet ‘onbekend’.','<b>Alleen mechanische toevoer (systeem B)?</b> De tekst van §11.4.1 noemt B wel bij het opnemen van het debiet, de vraag in afb. 11.1 niet. Het schema is hier letterlijk gevolgd; leg je keuze vast in het dossier.']},
+    v2:{ type:'q', short:'Logboek of inregelrapport', q:'Staat het debiet in een logboek of inregelrapport?',
+      options: YN('e_rapport','v3'),
+      tips:['Is er extra capaciteit voor passieve koeling? Die haal je uit het inregelrapport, of uit de ontwerpgegevens als het systeem nog geplaatst wordt.']},
+    v3:{ type:'q', short:'Typeplaatje ≥ 1000 m³/h', q:'Kun je het debiet aflezen op het typeplaatje van een projectspecifieke luchtbehandelingskast of ventilator?',
+      sub:'Alleen bij systemen met een capaciteit van <b>1000 m³/h of meer</b>.',
+      options:[{k:'ja', label:'Ja', to:'e_type', key:'j'},{k:'nee', label:'Nee', to:'e_default', key:'n'}],
+      helper:{type:'debiet', key:'v3'},
+      note:{h:'Projectspecifieke systemen', ul:['Geen logboek of inregelrapport? Dan mag je bij deze grote systemen ook beschikbare documentatie gebruiken.','Kun je de technische ruimte niet in, of is het debiet niet bekend? Kies dan “Nee”.']},
+      tips:['Een gewone woonhuisventilator of WTW-unit blijft ruim onder 1000 m³/h: antwoord Nee.']},
+    e_bbl:{ type:'end', verdict:'res', title:'Debiet niet opnemen: reken met de minimale Bbl-eisen'},
+    e_rapport:{ type:'end', verdict:'res', title:'Neem het debiet over uit het logboek of inregelrapport', text:'Bewaar het logboek of inregelrapport in het projectdossier.', bullets:['VAV-systeem: het debiet bij de maximale stand van de VAV-klep.','Recirculatie: het totale debiet dat de rekenzone in gaat, dus verse lucht plus recirculatielucht.','Collectief systeem met meerdere rekenzones en geen verdeling bekend: verdeel het debiet naar rato van de Ag.']},
+    e_type:{ type:'end', verdict:'res', title:'Neem het debiet over van het typeplaatje', text:'Let op de eenheid: 1 dm³/s = 3,6 m³/h. Maak een foto van het typeplaatje voor het dossier.', bullets:['VAV-systeem: het debiet bij de maximale stand van de VAV-klep.','Recirculatie: het totale debiet dat de rekenzone in gaat, dus verse lucht plus recirculatielucht.','Collectief systeem met meerdere rekenzones en geen verdeling bekend: verdeel het debiet naar rato van de Ag.']},
+    e_default:{ type:'end', verdict:'res', title:'Debiet niet opnemen: reken met defaultwaarden', text:'Vul het ventilatiedebiet in als ‘onbekend’.'}
+  }
+},
+
+/* ---------- Afb. 6.6 Oververhitting woongebouw [DETAIL] ---------- */
+oververhitting: {
+  tab:'Oververhitting woongebouw', num:'6.6', afb:'§ 6.6 · afb. 6.6', title:'Risico op oververhitting woongebouw',
+  intro:'Voor een woongebouw bij de aanvraag van een omgevingsvergunning (meldingsplicht). Je bepaalt of één berekening voor het hele gebouw genoeg is, of dat elk appartement een eigen berekening nodig heeft.',
+  start:'o1', order:['o1','o2','o3','o4'],
+  nodes:{
+    o1:{ type:'q', short:'Actieve koeling', q:'Wordt er actieve koeling toegepast?', options: YN('o2','e_ind'), note:KOELNOTE },
+    o2:{ type:'q', short:'Relatief weinig ramen', q:'Heeft het gebouw relatief weinig ramen?', sub:'Raamoppervlak gedeeld door gebruiksoppervlakte is <b>kleiner dan 0,20</b>.', options: YN('e_geb','o3'), helper:{type:'raamfactor', key:'o2'}, note:RAAMNOTE },
+    o3:{ type:'q', short:'Zontoetreding beperkt', q:'Wordt de zontoetreding voldoende beperkt?', sub:'<b>Meer dan 95%</b> van de gevelopeningen op NO, O, ZO, Z, ZW, W en NW heeft zonwering, zonwerend glas of voldoende belemmering.', options: YN('e_geb','o4'), helper:{type:'zon95', key:'o3'}, note:ZONNOTE },
+    o4:{ type:'q', short:'Voldoende koelcapaciteit', q:'Is het aannemelijk dat er voldoende koelcapaciteit komt?', sub:'Er ligt een koellastberekening bij de projectstukken.', options:[{k:'ja', label:'Ja', to:'e_geb', key:'j'},{k:'nee', label:'Nee / onbekend', to:'e_ind', key:'n'}], note:KOELLASTNOTE },
+    e_geb:{ type:'end', verdict:'res', title:'De berekening voor het hele woongebouw volstaat', text:'Leg de uitgevoerde checks en een eventuele koellastberekening vast in het projectdossier.', bullets:WOONGEB },
+    e_ind:{ type:'end', verdict:'res', title:'Maak een energieprestatieberekening voor elk appartement', text:'Leg de uitgevoerde checks vast in het projectdossier.', bullets:WOONGEB.concat(['Beoordeel daarna per appartement het risico op oververhitting met afb. 6.7.']), cont:{flow:'oververhitting1', label:'Verder met afb. 6.7'}}
+  }
+},
+
+/* ---------- Afb. 6.7 Oververhitting individuele woning [DETAIL] ---------- */
+oververhitting1: {
+  tab:'Oververhitting woning', num:'6.7', afb:'§ 6.6 · afb. 6.7', title:'Risico op oververhitting individuele woning',
+  intro:'Voor een individuele woning bij de preventieve toets aan het Bbl, en voor een woning of appartement bij oplevering.',
+  start:'i1', order:['i1','i2','i3','i4','i5','i6'],
+  nodes:{
+    i1:{ type:'q', short:'TOjuli voldoet', q:'Voldoet de TOjuli-indicator aan de grenswaarde?', options:[{k:'ja', label:'Ja', to:'e_ok', key:'j'},{k:'nee', label:'Nee / onbekend', to:'i2', key:'n'}],
+      note:{h:'TOjuli', p:['TOjuli is een indicatiegetal per oriëntatie voor het risico op te hoge temperaturen. Het rolt uit de software van de NTA 8800-berekening. De grenswaarde staat in de bouwregelgeving, niet in de ISSO.']}},
+    i2:{ type:'q', short:'GTO-berekening', q:'Is er een GTO-berekening die aan de eis uit de Omgevingsregeling voldoet?', options:[{k:'ja', label:'Ja', to:'e_ok', key:'j'},{k:'nee', label:'Nee / onbekend', to:'i3', key:'n'}],
+      note:{h:'GTO-berekening', p:['Deze berekening wordt meestal door een gespecialiseerde adviseur gemaakt. Jij blijft verantwoordelijk voor het goed invoeren van het resultaat bij de registratie.']}},
+    i3:{ type:'q', short:'Actieve koeling', q:'Wordt er actieve koeling toegepast?', options: YN('i4','e_nok'), note:KOELNOTE },
+    i4:{ type:'q', short:'Relatief weinig ramen', q:'Heeft de woning relatief weinig ramen?', sub:'Raamoppervlak gedeeld door gebruiksoppervlakte is <b>kleiner dan 0,20</b>.', options: YN('e_ok','i5'), helper:{type:'raamfactor', key:'i4'}, note:RAAMNOTE },
+    i5:{ type:'q', short:'Zontoetreding beperkt', q:'Wordt de zontoetreding voldoende beperkt?', sub:'<b>Meer dan 95%</b> van de gevelopeningen op NO, O, ZO, Z, ZW, W en NW heeft zonwering, zonwerend glas of voldoende belemmering.', options: YN('e_ok','i6'), helper:{type:'zon95', key:'i5'}, note:ZONNOTE },
+    i6:{ type:'q', short:'Voldoende koelcapaciteit', q:'Is het aannemelijk dat er voldoende koelcapaciteit komt?', options:[{k:'ja', label:'Ja', to:'e_ok', key:'j'},{k:'nee', label:'Nee / onbekend', to:'e_nok', key:'n'}], note:KOELLASTNOTE },
+    e_ok:{ type:'end', verdict:'res', title:'Risico op oververhitting voldoende beperkt', text:'Leg de uitgevoerde checks en eventuele berekeningen vast in het projectdossier.'},
+    e_nok:{ type:'end', verdict:'res', title:'Risico op oververhitting onvoldoende beperkt', text:'Meld de opdrachtgever dat er een GTO-berekening nodig is.', bullets:['Alternatief: het ontwerp of de maatregelen aanpassen, zodat de woning alsnog aan de TOjuli-eis voldoet.','Leidt de GTO-berekening tot aanpassingen? Verwerk die en de uitkomst van de berekening bij de definitieve registratie.']}
+  }
+}
+};
+
+
+/* Kaarten op het overzicht. groep: basis | detail. tref = extra zoekwoorden. */
+const KAART={
+  garage:{groep:'basis', titel:'Garage', oms:'Is de garage een sterk geventileerde ruimte of een overige ruimte?', tref:'stalling auto carport kanteldeur roldeur ventilatieopening'},
+  overig:{groep:'basis', titel:'Thermische zone en overige ruimte', oms:'Hoort deze ruimte bij de thermische zone van de woning?', tref:'berging schuur zolder vliering serre loggia bijkeuken rekenzone spouw'},
+  infil:{groep:'basis', titel:'Renovatiejaar bij infiltratie', oms:'Mag je voor de infiltratie het renovatiejaar gebruiken?', tref:'kierdichting luchtdichtheid qv10 kozijnen blowerdoor'},
+  aangrenzend:{groep:'basis', titel:'Aangrenzende ruimte', oms:'Is de ruimte ernaast verwarmd (AVR), onverwarmd (AOR), een serre of sterk geventileerd?', tref:'avr aor aos buren bergingen woongebouw'},
+  klimaat:{groep:'basis', titel:'Klimatiseringszones', oms:'In hoeveel klimatiseringszones deel je de thermische zone op?', tref:'verwarming koeling ventilatie airco warmtepomp installatie'},
+  debiet:{groep:'basis', nieuw:true, titel:'Ventilatiedebiet', oms:'Moet je het ventilatiedebiet opnemen, en uit welke bron?', tref:'mechanische ventilatie wtw balansventilatie inregelrapport typeplaatje lbk'},
+  kelder:{groep:'basis', titel:'Kelder', oms:'Is het volgens de definitie een kelder, een kelderkast of een souterrain?', tref:'souterrain kelderkast maaiveld trapkast'},
+  opgang:{groep:'basis', titel:'Opgang of trappenhuis', oms:'Hoort de opgang bij de woning, bij het woongebouw of is het een aangrenzende ruimte?', tref:'portiek bovenwoning benedenwoning galerij'},
+  rc:{groep:'basis', titel:'Isolatiewaarde bij renovatie en aanbouw', oms:'Welke bouwjaarklasse of Rc-waarde houd je aan?', tref:'rc isolatiedikte spouwmuur dak vloer gevel bouwjaarklasse nageïsoleerd'},
+  oververhitting:{groep:'detail', nieuw:true, titel:'Oververhitting woongebouw', oms:'Volstaat één berekening voor het hele woongebouw, of moet je per appartement rekenen?', tref:'tojuli koeling zonwering nieuwbouw vergunning'},
+  oververhitting1:{groep:'detail', nieuw:true, titel:'Oververhitting individuele woning', oms:'Is het risico op oververhitting bij deze woning voldoende beperkt?', tref:'tojuli gto koeling zonwering nieuwbouw oplevering'}
+};
+const VERDICT_LABEL = {tz:'Binnen thermische zone', niet:'Buiten thermische zone', overig:'Overige ruimte', sv:'Sterk geventileerd', avr:'AVR', aor:'AOR', aos:'AOS', zone:'Klimatiseringszones', res:'Uitkomst'};
+
+/* ============================================================
+   HULPFUNCTIES
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const strip = s => String(s||'').replace(/<[^>]+>/g,'');
+const num = v => { if(v==null) return NaN; const t=String(v).trim().replace(',', '.'); return t===''?NaN:Number(t); };
+const fmt = (n,d=2) => isFinite(n) ? n.toLocaleString('nl-NL',{minimumFractionDigits:0, maximumFractionDigits:d}) : '–';
+const node = ref => { const [f,n]=ref.split('.'); return FLOWS[f].nodes[n]; };
+const flowOf = ref => ref.split('.')[0];
+const resolve = (ref,to) => to.includes('.') ? to : flowOf(ref)+'.'+to;
+const clone = o => JSON.parse(JSON.stringify(o));
+const today = () => { const d=new Date(); return d.toLocaleDateString('nl-NL',{day:'numeric',month:'long',year:'numeric'}); };
+const isoDate = () => { const d=new Date(), p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); };
+
+const STORE='visser-beslisschemas-v2';   // eigen opslag, los van versie 1
+function load(){ try{ const s=JSON.parse(localStorage.getItem(STORE)); if(s && s.run && s.saved) return s; }catch(e){} return null; }
+function save(){ try{ localStorage.setItem(STORE, JSON.stringify(S)); }catch(e){} }
+
+function newRun(flow){ return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), ruimte:'', notitie:'', steps:[{kind:'flow', flow}], cur:flow+'.'+FLOWS[flow].start, stack:[], helpers:{}, savedAt:null, tab:flow}; }
+let S = load() || {project:'', saved:[], run:newRun('route'), view:'home'};
+S.view='home'; S.zoek='';
+
+/* Segment = deel van de run sinds de laatste start van deze flow (voor overnemen van antwoorden en rekenhulp) */
+function segStart(flow){ const st=S.run.steps; for(let i=st.length-1;i>=0;i--){ if(st[i].kind==='flow' && st[i].flow===flow && !st[i].ret) return i; } return 0; }
+function segAnswers(flow){ const a={}; const st=S.run.steps; for(let i=segStart(flow)+1;i<st.length;i++){ const s=st[i]; if(s.kind==='flow' && s.flow===flow && !s.ret) break; if(s.kind==='q' && flowOf(s.ref)===flow) a[s.ref.split('.')[1]]=s.k; } return a; }
+function hKey(ref, key){ return segStart(flowOf(ref))+':'+flowOf(ref)+':'+key; }
+function hData(ref, h){ const k=hKey(ref,h.key); if(!S.run.helpers[k]) S.run.helpers[k]=HELPERS[h.type].init(h); return S.run.helpers[k]; }
+
+/* ============================================================
+   REKENHULPEN
+   ============================================================ */
+function rowsTable(path, rows, cols){
+  let h='<div class="tbl"><table><thead><tr>'+cols.map(c=>'<th>'+c.t+'</th>').join('')+'<th></th></tr></thead><tbody>';
+  rows.forEach((r,i)=>{
+    h+='<tr>'+cols.map(c=>{
+      const p=path+'.'+i+'.'+c.k;
+      if(c.sel) return '<td class="sel" data-l="'+esc(c.t)+'"><select data-h="'+p+'" aria-label="'+esc(c.t)+'">'+c.sel.map(o=>'<option value="'+o[0]+'"'+(r[c.k]===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></td>';
+      return '<td class="'+(c.num?'num':'br')+'" data-l="'+esc(c.t)+'"><input '+(c.num?'inputmode="decimal" ':'')+'data-h="'+p+'" value="'+esc(r[c.k])+'" placeholder="'+(c.ph||'')+'" aria-label="'+esc(c.t)+'"></td>';
+    }).join('')+'<td class="weg"><button type="button" class="x" data-act="delrow" data-p="'+path+'" data-i="'+i+'" aria-label="Rij verwijderen">×</button></td></tr>';
+  });
+  return h+'</tbody></table></div><button class="small-btn" data-act="addrow" data-p="'+path+'">+ rij toevoegen</button>';
+}
+const ok = b => b ? '✓' : '✗';
+
+const HELPERS = {
+  debiet:{
+    title:'Rekenhulp: eenheid omrekenen',
+    init:()=>({q:'',e:'m3h'}),
+    render:d=>'<div class="fields"><label>Debiet op het typeplaatje<input inputmode="decimal" data-h="q" value="'+esc(d.q)+'" placeholder="bijv. 420"></label><label>Eenheid<select data-h="e">'+[['m3h','m³/h'],['dm3s','dm³/s of l/s'],['m3s','m³/s']].map(o=>'<option value="'+o[0]+'"'+(d.e===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></div>',
+    compute:d=>{ const q=num(d.q); if(!(q>0)) return null; const m=q*({m3h:1,dm3s:3.6,m3s:3600})[d.e], ja=m>=1000;
+      return {k:ja?'ja':'nee', text:'<b>'+fmt(m,1)+' m³/h</b> = <b>'+fmt(m/3.6,1)+' dm³/s</b> ('+(ja?'≥':'<')+' 1000 m³/h).', sum:fmt(m,1)+' m³/h ('+(ja?'≥':'<')+' 1000)'}; }
+  },
+  raamfactor:{
+    title:'Rekenhulp: factor raamopeningen',
+    init:()=>({ar:'',ag:''}),
+    render:d=>'<div class="fields"><label>Raamoppervlak (m²)<input inputmode="decimal" data-h="ar" value="'+esc(d.ar)+'"></label><label>Gebruiksoppervlakte Ag (m²)<input inputmode="decimal" data-h="ag" value="'+esc(d.ag)+'"></label></div>',
+    compute:d=>{ const r=num(d.ar), g=num(d.ag); if(!(r>=0)||!(g>0)) return null; const f=r/g, ja=f<0.2;
+      return {k:ja?'ja':'nee', text:'Factor <b>'+fmt(f,3)+'</b> ('+(ja?'<':'≥')+' 0,20).', sum:'factor raamopeningen '+fmt(f,3)+' ('+(ja?'<':'≥')+' 0,20)'}; }
+  },
+  zon95:{
+    title:'Rekenhulp: aandeel met zonwering',
+    init:()=>({rows:[{oms:'',a:'',mt:'nee'},{oms:'',a:'',mt:'nee'}]}),
+    render:d=>'<p class="hint">Alleen gevelopeningen op NO, O, ZO, Z, ZW, W en NW. Openingen op het noorden laat je weg.</p>'+
+      rowsTable('rows', d.rows, [{k:'oms',t:'Opening(en)',ph:'bijv. pui zuid'},{k:'a',t:'A (m²)',num:true},{k:'mt',t:'Maatregel',sel:[['nee','geen'],['zw','zonwering'],['gl','zonwerend glas'],['be','belemmering']]}]),
+    compute:d=>{ let t=0,m=0; d.rows.forEach(r=>{ const a=num(r.a); if(a>0){ t+=a; if(r.mt!=='nee') m+=a; } }); if(!(t>0)) return null; const p=m/t*100, ja=p>95;
+      return {k:ja?'ja':'nee', text:'Met maatregel: <b>'+fmt(m)+' van '+fmt(t)+' m² = '+fmt(p,1)+'%</b> ('+(ja?'>':'≤')+' 95%).', sum:fmt(p,1)+'% van '+fmt(t)+' m² met maatregel ('+(ja?'>':'≤')+' 95%)'}; }
+  },
+  openingen:{
+    title:'Rekenhulp: openingen optellen',
+    init:h=>({rows:[{oms:'',b:'',h:'',m2:''}], kantel:false}),
+    render:(d,h)=>'<p class="hint">Vul per opening breedte × hoogte in cm in, of direct het oppervlak in m². Alleen niet-afsluitbare openingen.</p>'+
+      rowsTable('rows', d.rows, [{k:'oms',t:'Opening',ph:'bijv. open stootvoegen'},{k:'b',t:'b (cm)',num:true},{k:'h',t:'h (cm)',num:true},{k:'m2',t:'of m²',num:true}])+
+      (h.kantel?'<label class="chk"><input type="checkbox" data-h="kantel"'+(d.kantel?' checked':'')+'> Het is een stalen kanteldeur</label>':''),
+    compute:(d,h)=>{ let s=0, any=false; d.rows.forEach(r=>{ const m=num(r.m2), b=num(r.b), hh=num(r.h); if(m>0){s+=m;any=true;} else if(b>0&&hh>0){s+=b*hh/10000;any=true;} });
+      if(h.kantel && d.kantel) return {k:'ja', text:'Stalen kanteldeur → luchtdoorlatend.', sum:'stalen kanteldeur'};
+      if(!any) return null; const ja=s>=0.2;
+      return {k:ja?'ja':'nee', text:'Openingen samen <b>'+fmt(s,3)+' m²</b> ('+(ja?'≥':'<')+' 0,2 m²).', sum:'openingen samen '+fmt(s,3)+' m² ('+(ja?'≥':'<')+' 0,2 m²)'}; }
+  },
+  deur:{
+    title:'Rekenhulp: deurmaat toetsen',
+    init:()=>({b:'',h:''}),
+    render:d=>'<div class="fields"><label>Breedte deur (m)<input inputmode="decimal" data-h="b" value="'+esc(d.b)+'" placeholder="bijv. 2,40"></label><label>Hoogte deur (m)<input inputmode="decimal" data-h="h" value="'+esc(d.h)+'" placeholder="bijv. 2,10"></label></div>',
+    compute:d=>{ const b=num(d.b), h=num(d.h); if(!(b>0&&h>0)) return null; const ja=b>=1.5&&h>=1.75;
+      return {k:ja?'ja':'nee', text:'Breedte '+fmt(b)+' m '+ok(b>=1.5)+' (≥ 1,50) · hoogte '+fmt(h)+' m '+ok(h>=1.75)+' (≥ 1,75) → <b>'+(ja?'grote toegangsdeur':'geen grote toegangsdeur')+'</b>.', sum:'deur '+fmt(b)+' × '+fmt(h)+' m'}; }
+  },
+  kier:{
+    title:'Rekenhulp: blijft er meer dan 10% open?',
+    init:()=>({ao:'',ak:''}),
+    render:d=>'<div class="fields"><label>Oppervlak hele opening (m²)<input inputmode="decimal" data-h="ao" value="'+esc(d.ao)+'"></label><label>Open bij gesloten deur/luik (m²)<input inputmode="decimal" data-h="ak" value="'+esc(d.ak)+'"></label></div>',
+    compute:d=>{ const a=num(d.ao), k=num(d.ak); if(!(a>0) || !(k>=0)) return null; const p=k/a*100, ja=p>10;
+      return {k:ja?'ja':'nee', text:'Open bij gesloten stand: <b>'+fmt(p,1)+'%</b> van de opening ('+(ja?'>':'≤')+' 10%).', sum:fmt(p,1)+'% blijft open'}; }
+  },
+  pct70:{
+    title:'Rekenhulp: aandeel geïsoleerd of spouw',
+    init:()=>({rows:[{oms:'',a:'',iso:'ja'},{oms:'',a:'',iso:'nee'}]}),
+    render:(d,h)=>'<p class="hint">'+(h.label||'Dichte delen van de buitenschil (wanden, vloer, dak, panelen)')+' — netto, zonder ramen en deuren. Geïsoleerd = minimaal 1 cm isolatie of een spouw.</p>'+
+      rowsTable('rows', d.rows, [{k:'oms',t:'Constructie',ph:'bijv. gevel noord'},{k:'a',t:'A (m²)',num:true},{k:'iso',t:'Isolatie/spouw',sel:[['ja','ja'],['nee','nee']]}]),
+    compute:(d,h)=>{ let t=0,i=0; d.rows.forEach(r=>{ const a=num(r.a); if(a>0){ t+=a; if(r.iso==='ja') i+=a; } }); if(!(t>0)) return null; const p=i/t*100, ja=p>70;
+      return {k:ja?h.yes:'nee', text:'Geïsoleerd of spouw: <b>'+fmt(i)+' van '+fmt(t)+' m² = '+fmt(p,1)+'%</b> ('+(ja?'>':'≤')+' 70%).', sum:fmt(p,1)+'% geïsoleerd/spouw van '+fmt(t)+' m²'}; }
+  },
+  glas:{
+    title:'Rekenhulp: raamaandeel en enkel glas',
+    init:()=>({ag:'',ar:'',ae:''}),
+    render:d=>'<p class="hint">Raamaandeel = raamoppervlak / totaal oppervlak van gevel(s) en dak van deze ruimte (inclusief ramen). Enkel glas = U ≥ 4,5 W/m²·K inclusief kozijn.</p><div class="fields">'+
+      '<label>Gevel(s) + dak totaal (m²)<input inputmode="decimal" data-h="ag" value="'+esc(d.ag)+'"></label>'+
+      '<label>Ramen totaal (m²)<input inputmode="decimal" data-h="ar" value="'+esc(d.ar)+'"></label>'+
+      '<label>Waarvan enkel glas (m²)<input inputmode="decimal" data-h="ae" value="'+esc(d.ae)+'"></label></div>',
+    compute:d=>{ const g=num(d.ag), r=num(d.ar), e=num(d.ae); if(!(g>0) || !(r>=0) || !(e>=0)) return null;
+      const pr=r/g*100, pe=r>0?e/r*100:0, c1=pr>10, c2=pe>30, ja=c1&&c2;
+      return {k:ja?'ja':'nee', text:'Raamaandeel <b>'+fmt(pr,1)+'%</b> '+ok(c1)+' (> 10%) · enkel glas <b>'+fmt(pe,1)+'%</b> van het raamoppervlak '+ok(c2)+' (> 30%).', sum:'raamaandeel '+fmt(pr,1)+'%, enkel glas '+fmt(pe,1)+'%'}; }
+  },
+  rvergelijk:{
+    title:'Rekenhulp: gewogen R buitenschil vs. scheiding',
+    init:()=>({omh:[{oms:'',a:'',r:''},{oms:'',a:'',r:''}], tus:[{oms:'',a:'',r:''}]}),
+    render:(d,h)=>'<p class="hint">Alleen dichte delen, netto oppervlak; ramen en deuren weglaten. Een constructie telt als geïsoleerd bij R ≥ 0,36 m²·K/W (1 cm isolatie of spouw).</p>'+
+      '<p class="hint"><b>Buitenschil</b> — grenst aan buitenlucht, kruipruimte, grond, water of sterk geventileerde ruimte</p>'+
+      rowsTable('omh', d.omh, [{k:'oms',t:'Constructie',ph:'bijv. dak'},{k:'a',t:'A (m²)',num:true},{k:'r',t:'R (m²·K/W)',num:true}])+
+      '<p class="hint" style="margin-top:14px"><b>Scheiding met de woning / thermische zone</b></p>'+
+      rowsTable('tus', d.tus, [{k:'oms',t:'Constructie',ph:'bijv. wand naar hal'},{k:'a',t:'A (m²)',num:true},{k:'r',t:'R (m²·K/W)',num:true}]),
+    compute:(d,h)=>{
+      const agg=rows=>{ let A=0,AR=0,Ai=0; rows.forEach(x=>{ const a=num(x.a), r=num(x.r); if(a>0&&r>=0){ A+=a; AR+=a*r; if(r>=0.36) Ai+=a; } }); return {A, R:A>0?AR/A:NaN, p:A>0?Ai/A*100:NaN}; };
+      const o=agg(d.omh), t=agg(d.tus); if(!(o.A>0) || !(t.A>0)) return null;
+      const c1=o.p>70; let c2, txt2;
+      if(h.mode==='kleiner'){ c2=o.R<t.R; txt2='R buitenschil '+(c2?'<':'≥')+' R scheiding'; }
+      else { c2=o.R>t.R; txt2='R scheiding '+(c2?'<':'≥')+' R buitenschil'; }
+      const ja=c1&&c2;
+      return {k:ja?'ja':'nee',
+        text:'Buitenschil: '+fmt(o.p,1)+'% geïsoleerd '+ok(c1)+' (> 70%) · gemiddelde R <b>'+fmt(o.R)+'</b><br>Scheiding: gemiddelde R <b>'+fmt(t.R)+'</b> → '+txt2+' '+ok(c2),
+        sum:'buitenschil '+fmt(o.p,1)+'% geïsoleerd, R gem. '+fmt(o.R)+'; scheiding R gem. '+fmt(t.R)};
+    }
+  },
+  kelder:{
+    title:'Rekenhulp: h1 en h2',
+    init:()=>({h1:'',h2:''}),
+    render:(d,h)=>'<div class="fields"><label>h1 — woningvloer tot keldervloer (cm)<input inputmode="decimal" data-h="h1" value="'+esc(d.h1)+'" placeholder="bijv. 220"></label>'+
+      (h.part==='h2'?'<label>h2 — bovenliggende vloer boven maaiveld (cm)<input inputmode="decimal" data-h="h2" value="'+esc(d.h2)+'" placeholder="bijv. 60"></label>':'')+'</div>',
+    compute:(d,h)=>{ const h1=num(d.h1), h2=num(d.h2);
+      if(h.part==='h1'){ if(!(h1>=0)) return null; const ja=h1>150; return {k:ja?'ja':'nee', text:'h1 = <b>'+fmt(h1,0)+' cm</b> ('+(ja?'>':'≤')+' 150 cm).', sum:'h1 = '+fmt(h1,0)+' cm'}; }
+      if(!(h1>0) || !(h2>=0)) return null; const ja=h2<=h1/2;
+      return {k:ja?'ja':'nee', text:'h2 = <b>'+fmt(h2,0)+' cm</b>, ½ × h1 = <b>'+fmt(h1/2,0)+' cm</b> → h2 '+(ja?'≤':'>')+' ½ h1.', sum:'h1 = '+fmt(h1,0)+' cm, h2 = '+fmt(h2,0)+' cm'}; }
+  },
+  combis:{
+    title:'Initiële combinaties en hun Ag',
+    init:()=>({rows:[{naam:'Woning (radiatoren, ventilatie C)',ag:''},{naam:'',ag:''}]}),
+    render:d=>'<p class="hint">Eén rij per initiële combinatie.</p>'+rowsTable('rows', d.rows, [{k:'naam',t:'Combinatie',ph:'bijv. aanbouw met warmtepomp'},{k:'ag',t:'Ag (m²)',num:true}]),
+    compute:d=>{ const rows=d.rows.map(r=>({naam:r.naam||'(naamloos)', ag:num(r.ag)})).filter(r=>r.ag>0); if(!rows.length) return null;
+      const max=rows.reduce((m,r)=>r.ag>m.ag?r:m, rows[0]); const lim=max.ag*0.1;
+      const out=rows.map(r=>({...r, max:r===max, klein: r!==max && r.ag<lim}));
+      const nz=out.filter(r=>!r.klein).length, nk=out.length-nz;
+      return {k:'ok', rows:out, max, lim, text:'Grootste: <b>'+esc(max.naam)+'</b> ('+fmt(max.ag,1)+' m²) · 10%-grens <b>'+fmt(lim,1)+' m²</b> · '+nz+' zone(s)'+(nk?', '+nk+' combinatie(s) mag/mogen bij de grootste':''),
+        sum:out.map(r=>r.naam+' '+fmt(r.ag,1)+' m²'+(r.klein?' (< 10%, mag bij '+max.naam+')':'')).join('; ')}; }
+  }
+};
+
+/* ============================================================
+   ENGINE
+   ============================================================ */
+function snap(){ return {cur:S.run.cur, stack:clone(S.run.stack)}; }
+
+function deriveFor(ref){
+  const n=node(ref), f=flowOf(ref), ans=segAnswers(f);
+  if(n.derive){ const v=ans[n.derive.from]; if(v!=null && n.derive.map[v]) return {k:n.derive.map[v], from:n.derive.from}; return null; }
+  if(n.deriveFn==='garageGeenSv'){ return S.run.steps.some(s=>s.kind==='q' && flowOf(s.ref)==='garage') ? {k:'nee', from:'afb. 6.1'} : null; }
+  if(n.deriveFn==='klimaatAll'){ if(ans.z1==null||ans.z2==null||ans.z3==null) return null;
+    const all = ans.z1==='ja' && (ans.z2==='geen'||ans.z2==='een') && ans.z3==='ja'; return {k:all?'ja':'nee', from:'z1–z3'}; }
+  return null;
+}
+
+function go(ref, newFlow){
+  const r=S.run;
+  if(newFlow) r.steps.push({kind:'flow', flow:flowOf(ref), sub:r.stack.length>0});
+  r.cur=ref;
+  let guard=0;
+  while(guard++<20){
+    const n=node(r.cur); if(n.type!=='q') break;
+    const d=deriveFor(r.cur); if(!d) break;
+    const o=n.options.find(o=>o.k===d.k);
+    r.steps.push({kind:'q', ref:r.cur, k:d.k, label:o.label, derived:true, from:d.from, before:snap()});
+    r.cur=resolve(r.cur,o.to);
+  }
+}
+
+function answer(key){
+  const r=S.run, ref=r.cur, n=node(ref); const o=n.options.find(o=>o.k===key); if(!o) return;
+  const before=snap(); let hs='';
+  if(n.helper){ const res=HELPERS[n.helper.type].compute(hData(ref,n.helper), n.helper); if(res) hs=res.sum; }
+  r.steps.push({kind:'q', ref, k:key, label:o.label, hs, before, sub:!!o.sub});
+  if(o.sub){ r.stack.push({ref, map:o.sub.map}); go(o.sub.flow+'.'+FLOWS[o.sub.flow].start, true); }
+  else go(resolve(ref,o.to), flowOf(resolve(ref,o.to))!==flowOf(ref));
+  r.savedAt=null; save(); render();
+}
+
+/* Woningtype per project: 'huis' (woonhuis) of 'gebouw' (woning in een woongebouw, ook beneden-/bovenwoning) */
+function wt(){ return (S.wtype||{})[S.logKey||''] || ''; }
+function zetWt(v){ S.wtype=S.wtype||{}; S.wtype[S.logKey||'']=v; save(); render(); }
+const WT_LABEL={huis:'Woonhuis', gebouw:'Woning in een woongebouw'};
+function optZichtbaar(o){ return !(o.wg && wt()==='huis'); }
+function contDoel(n){ if(!n.cont) return null; if(n.contWH && wt()==='huis') return {flow:'woonhuis', label:'Afronden zonder 6.4 (woonhuis)'}; return n.cont; }
+function bulletsVan(n){ return (n.bulletsWH && wt()==='huis') ? n.bulletsWH : n.bullets; }
+function continueFlow(vol){
+  const r=S.run, n=node(r.cur); const doel=vol?n.cont:contDoel(n); if(!doel) return;
+  r.steps.push({kind:'end', ref:r.cur, before:snap()});
+  go(doel.flow+'.'+FLOWS[doel.flow].start, true);
+  r.savedAt=null; save(); render();
+}
+
+function returnSub(){
+  const r=S.run; const before=snap(); const endRef=r.cur; const v=node(endRef).verdict;
+  const fr=r.stack.pop(); const k=fr.map[v]; const pn=node(fr.ref); const o=pn.options.find(o=>o.k===k);
+  r.steps.push({kind:'end', ref:endRef, before});
+  r.steps.push({kind:'q', ref:fr.ref, k, label:o.label, viaSub:true, before});
+  r.steps.push({kind:'flow', flow:flowOf(fr.ref), ret:true});
+  go(resolve(fr.ref,o.to), false);
+  r.savedAt=null; save(); render();
+}
+
+function backTo(i){
+  const r=S.run, st=r.steps[i]; if(!st || !st.before) return;
+  r.cur=st.before.cur; r.stack=clone(st.before.stack); r.steps=r.steps.slice(0,i); r.savedAt=null; save(); render();
+}
+function backOne(){
+  const st=S.run.steps; for(let i=st.length-1;i>=0;i--){ const s=st[i]; if((s.kind==='q'||s.kind==='end') && !s.derived && !s.viaSub && s.before){ backTo(i); return; } }
+}
+function hasProgress(){ return S.run.steps.some(s=>s.kind==='q'); }
+
+function startFlow(flow){ S.run=newRun(flow); S.view='run'; save(); render(); }
+
+/* ============================================================
+   VERSLAG
+   ============================================================ */
+function runLines(run){
+  const L=[]; const st=run.steps;
+  st.forEach(s=>{
+    if(s.kind==='flow'){ if(s.ret) { L.push('  (terug in '+FLOWS[s.flow].afb+')'); return; } const F=FLOWS[s.flow]; L.push((s.sub?'  ↳ ':'')+F.afb+' — '+F.title); return; }
+    const n=node(s.ref);
+    if(s.kind==='q'){ L.push('   • '+strip(n.q)+' → '+s.label+(s.derived?' (overgenomen uit eerder antwoord)':'')+(s.viaSub?' (uitkomst van het doorlopen schema)':'')+(s.hs?'  ['+s.hs+']':'')); }
+    if(s.kind==='end'){ L.push('   ⇒ '+n.title); }
+  });
+  const cn=node(run.cur);
+  if(cn.type==='end'){
+    L.push('   ⇒ '+cn.title);
+    if(cn.dyn==='combis'){ const z=node('klimaat.z5'); const d=run.helpers[hKeyFor(run,'klimaat.z5',z.helper.key)]; const res=d?HELPERS.combis.compute(d):null; if(res) res.rows.forEach(x=>L.push('      - '+x.naam+': '+fmt(x.ag,1)+' m²'+(x.klein?' → < 10% van de grootste, mag bij “'+res.max.naam+'”':' → eigen klimatiseringszone'))); }
+  }
+  return L;
+}
+function hKeyFor(run, ref, key){ const st=run.steps, f=flowOf(ref); let s=0; for(let i=st.length-1;i>=0;i--){ if(st[i].kind==='flow'&&st[i].flow===f&&!st[i].ret){ s=i; break; } } return s+':'+f+':'+key; }
+
+const SOORT_PER_FLOW={garage:'Garage', kelder:'Kelder / souterrain', overig:'Overige ruimte', aangrenzend:'Aangrenzende ruimte', opgang:'Opgang / trappenhuis', klimaat:'Thermische zone (klimatisering)', rc:'Constructie (Rc)', infil:'Woning / gebouw (infiltratie)', debiet:'Ventilatie', oververhitting:'Woongebouw', oververhitting1:'Woning'};
+function soortRuimte(run){
+  const st=run.steps.find(s=>s.kind==='q' && s.ref==='route.r1'); if(st) return st.label;
+  const f=run.steps.find(s=>s.kind==='flow'); return f ? (SOORT_PER_FLOW[f.flow]||'') : '';
+}
+function entryText(e,i){
+  return [(i!=null?(i+1)+'. ':'')+e.ruimte, '   SOORT RUIMTE: '+(e.soort||'–'), '   UITKOMST:     '+e.title, ...(e.notitie?['   NOTITIES:     '+e.notitie.replace(/\n/g,'\n                 ')]:[]), '   Route:', ...e.lines.map(l=>'   '+l), ''].join('\n');
+}
+function maakEntry(run){ const n=node(run.cur); return {id:run.id, notitie:(run.notitie||'').trim(), ruimte:(run.ruimte||'').trim()||(KAART[run.tab]||{}).titel||'(zonder naam)', soort:soortRuimte(run), datum:today(), verdict:n.verdict, title:n.title, lines:runLines(run)}; }
+function kopTekst(){ return ['Beslisschema’s ISSO 82.1 (7e druk)','Project: '+(S.project||'–'),'Datum: '+today(), MAKER, ''].join('\n'); }
+function addToReport(){
+  const r=S.run, n=node(r.cur); if(n.type!=='end') return;
+  const e=maakEntry(r), i=S.saved.findIndex(x=>x.id===r.id);
+  if(i>=0) S.saved[i]=e; else S.saved.push(e);   // zelfde beoordeling opnieuw opslaan = bijwerken
+  r.savedAt=Date.now(); save(); render();
+  if(OD && project) opslaanInProject(true);
+  else if(OD){ toast('In het verslag gezet. Kies nog een project.'); zetBalk('let','☁️ Nog niet in OneDrive: kies eerst het project.',[['Kies project',kiesProject]]); }
+  else toast('Opgeslagen in het verslag');
+}
+function reportText(){
+  return kopTekst()+'\n'+S.saved.map((e,i)=>entryText(e,i)).join('\n')+'\nBron: ISSO-publicatie 82.1, 7e druk.\n';
+}
+async function copyReport(){
+  const t=reportText();
+  try{ await navigator.clipboard.writeText(t); toast('Verslag gekopieerd'); }
+  catch(e){ const pre=$('#reportPre'); if(pre){ const sel=window.getSelection(), rg=document.createRange(); rg.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(rg); } toast('Kopiëren lukte niet — tekst is geselecteerd'); }
+}
+function pdfData(entries){
+  return {project:S.project||'', woning:WT_LABEL[wt()]||'', datum:today(), entries:entries||S.saved,
+    maker: window.GAST ? 'Gemaakt met de beslisschema-tool van Visser Inspecties' : 'John Visser · EnergiePrestatie-adviseur',
+    ondertitel:'Verslag van de doorlopen schema’s',
+    auteur: window.GAST ? 'Visser Inspecties' : 'John Visser – Visser Inspecties', voet: MAKER};
+}
+async function maakPdf(entries){
+  if(!window.BeslisPdf) throw new Error('het PDF-onderdeel is nog niet geladen');
+  return await window.BeslisPdf.maak(pdfData(entries));
+}
+async function deelBestand(bytes, name){
+  const blob=new Blob([bytes],{type:'application/pdf'});
+  try{ const file=new File([blob],name,{type:'application/pdf'}); if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); return; } }catch(e){ if(e && e.name==='AbortError') return; }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500);
+}
+async function saveFile(){
+  if(!S.saved.length){ toast('Er staat nog niets in het verslag'); return; }
+  try{ toast('PDF maken…'); await deelBestand(await maakPdf(), bestandsnaam()); }
+  catch(e){ toast('PDF maken lukte niet: '+(e.message||e)); }
+}
+async function saveRun(){
+  const r=S.run; if(node(r.cur).type!=='end') return;
+  const pr=(S.project||'').trim(), rm=(r.ruimte||'').trim();
+  const name=("Beslisschema's v2"+(pr?' - '+pr:'')+(rm?' - '+rm:'')).replace(/[\\/:*?"<>|]/g,'').slice(0,150)+'.pdf';
+  try{ toast('PDF maken…'); await deelBestand(await maakPdf([maakEntry(r)]), name); }
+  catch(e){ toast('PDF maken lukte niet: '+(e.message||e)); }
+}
+// vaste naam per project: elke keer opslaan werkt hetzelfde bestand bij
+function bestandsnaam(){ const pr=((project&&project.naam)||S.project||'').trim().replace(/[\\/:*?"<>|]/g,'').slice(0,80); return "Beslisschema's v2"+(pr?' - '+pr:'')+'.pdf'; }
+let MAKER='Visser Inspecties · EnergiePrestatie-advies';
+// ingebed = geopend als venster in een andere tool van hetzelfde adres (Huismaten): dan werkt alles gewoon
+const ingebed = (()=>{ try{ return window.self!==window.top && window.top.location.origin===location.origin; }catch(e){ return false; } })();
+const inFrame = (()=>{ try{ return window.self!==window.top; }catch(e){ return true; } })() && !ingebed;
+const VANUIT = (()=>{ try{ const q=new URLSearchParams(location.search); return {pad:q.get('ppad'), naam:q.get('pnaam')}; }catch(e){ return {}; } })();
+
+/* ============================================================
+   ONEDRIVE — zelfde inlog als Huismaten en de Projectmap-app
+   (staan op visserinspecties.github.io en delen dezelfde browseropslag)
+   ============================================================ */
+const GRAPH_CLIENT_ID = 'fdf237c9-bf46-47fa-ab3d-a8834a73e284';
+const GRAPH_TENANT_ID = '984fd1fb-3d68-4c94-aff2-47f699fb5dae';
+const GRAPH_SCOPE = 'https://graph.microsoft.com/Files.ReadWrite offline_access';
+const VASTE_ORIGIN = 'https://visserinspecties.github.io';
+const PROJECTEN_ROOT = '0_In Behandeling';
+const SUBMAP = '020 AANTEKENINGEN';
+const OD = !inFrame && !window.GAST && location.origin === VASTE_ORIGIN;
+let project = null;   // {naam, pad} — pad eindigt op 020 AANTEKENINGEN
+let melding = null;
+
+function leesProject(){
+  if(ingebed && VANUIT.pad) return {naam:VANUIT.naam||VANUIT.pad.split('/').slice(-2,-1)[0]||VANUIT.pad, pad:VANUIT.pad};
+  for(const sleutel of ['bs_gekozen_project','huismaten_project']){
+    try{ const p=JSON.parse(localStorage.getItem(sleutel)||'null'); if(p && p.naam && p.pad && p.naam!==SUBMAP) return p; }catch(e){}
+  }
+  return null;
+}
+async function graphRefreshToken(){
+  let rt=null; try{ rt=localStorage.getItem('rt'); }catch(e){}
+  if(!rt){ const e=new Error('Niet ingelogd bij OneDrive.'); e.code='geen-login'; throw e; }
+  let resp;
+  try{ resp=await fetch('https://login.microsoftonline.com/'+GRAPH_TENANT_ID+'/oauth2/v2.0/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:GRAPH_CLIENT_ID,grant_type:'refresh_token',refresh_token:rt,scope:GRAPH_SCOPE})}); }
+  catch(err){ const e=new Error('Geen verbinding met Microsoft.'); e.code='netwerk'; throw e; }
+  const data=await resp.json().catch(()=>({}));
+  if(!data.access_token){ if(data.error==='invalid_grant'||data.error==='interaction_required'){ try{ localStorage.removeItem('rt'); }catch(e){} } const e=new Error('Inlog verlopen.'); e.code='verlopen'; throw e; }
+  if(data.refresh_token){ try{ localStorage.setItem('rt',data.refresh_token); }catch(e){} }
+  return data.access_token;
+}
+let balkNu=null;
+function zetBalk(soort, tekst, knoppen){ balkNu={soort,tekst,knoppen}; herstelBalk(); }
+function herstelBalk(){
+  const el=$('#od-status'); if(!el) return;
+  // tijdens de vragen geen balk; bij een uitkomst alleen als er iets aan de hand is
+  if(!balkNu || (S.view==='run' && (node(S.run.cur).type==='q' || S.run.savedAt || !/fout|let/.test(balkNu.soort)))){ el.hidden=true; return; }
+  el.hidden=false; el.className='balk '+(balkNu.soort||''); el.innerHTML=''; const s=document.createElement('span'); s.textContent=balkNu.tekst; el.appendChild(s);
+  (balkNu.knoppen||[]).forEach(([label,actie])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=label; b.onclick=actie; el.appendChild(b); });
+}
+let controleLoopt=false;
+async function controleerOneDrive(){
+  if(!OD) return;
+  if(controleLoopt) return; controleLoopt=true;
+  try{
+    zetBalk('','☁️ OneDrive: controleren…');
+    const opnieuw=['Controleer',controleerOneDrive], kies=['Kies project',kiesProject];
+    if(!navigator.onLine){ zetBalk('let','📵 Geen internet — kopieer of download het verslag, of probeer later opnieuw.',[opnieuw]); return; }
+    let token;
+    try{ token=await graphRefreshToken(); }
+    catch(e){ if(e.code==='netwerk') zetBalk('let','⚠️ Microsoft is nu niet bereikbaar.',[opnieuw]); else zetBalk('fout','Niet ingelogd bij OneDrive.',[['Inloggen',()=>VILogin.naarInlog()],opnieuw]); return; }
+    if(!project){ zetBalk('let','☁️ OneDrive verbonden — nog geen project gekozen.',[kies,opnieuw]); return; }
+    let resp;
+    try{ resp=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(project.pad),{headers:{Authorization:'Bearer '+token}}); }
+    catch(_){ zetBalk('let','⚠️ OneDrive verbonden, maar de projectmap kon niet gecontroleerd worden.',[opnieuw]); return; }
+    if(resp.ok){
+      const st=opslagStatus();
+      if(st==='bij') toonOpgeslagen();
+      else if(st==='achter'){ zetBalk('ok','✅ OneDrive verbonden · project: '+project.naam,[['Wijzig project',kiesProject],opnieuw]); controleLoopt=false; opslaanInProject(true); return; }
+      else zetBalk('ok','✅ OneDrive verbonden · project: '+project.naam,[['Wijzig project',kiesProject],opnieuw]);
+    }
+    else if(resp.status===404) zetBalk('fout','❌ Projectmap niet gevonden in OneDrive: '+project.pad,[kies,opnieuw]);
+    else zetBalk('fout','❌ OneDrive gaf een fout ('+resp.status+').',[opnieuw]);
+  } finally { controleLoopt=false; }
+}
+async function odHaalItems(mapId){
+  const token=await graphRefreshToken();
+  const url=mapId?'https://graph.microsoft.com/v1.0/me/drive/items/'+mapId+'/children?$top=200':'https://graph.microsoft.com/v1.0/me/drive/root/children?$top=200';
+  const resp=await fetch(url,{headers:{Authorization:'Bearer '+token}});
+  if(!resp.ok) throw new Error('mappen ophalen mislukt ('+resp.status+')');
+  return (await resp.json()).value||[];
+}
+async function odMapIdViaPad(pad){
+  const token=await graphRefreshToken();
+  const resp=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(pad),{headers:{Authorization:'Bearer '+token}});
+  if(!resp.ok) throw new Error('map niet gevonden');
+  return (await resp.json()).id;
+}
+function kiesOnedriveMap(){
+  return new Promise(resolve=>{
+    const overlay=$('#od-overlay'), lijst=$('#od-lijst'), padEl=$('#od-pad'), ok=$('#od-ok'), terug=$('#od-terug'), ann=$('#od-annuleer');
+    const stapel=[];
+    const huidigId=()=>stapel.length?stapel[stapel.length-1].id:null;
+    const huidigPad=()=>'OneDrive'+stapel.map(x=>' / '+x.naam).join('');
+    async function toon(){
+      padEl.textContent=huidigPad(); terug.disabled=stapel.length===0; ok.disabled=true;
+      lijst.innerHTML='<div class="od-leeg">Mappen laden…</div>';
+      try{
+        const mappen=(await odHaalItems(huidigId())).filter(i=>i.folder);
+        ok.disabled=false; lijst.innerHTML='';
+        mappen.forEach(m=>{ const el=document.createElement('div'); el.className='od-item'; el.textContent='📁 '+m.name; el.onclick=()=>{ stapel.push({id:m.id,naam:m.name}); toon(); }; lijst.appendChild(el); });
+        if(!lijst.children.length) lijst.innerHTML='<div class="od-leeg">Geen submappen hier.</div>';
+      }catch(err){ lijst.innerHTML='<div class="od-leeg">⚠️ '+esc(err.message||err)+'</div>'; ok.disabled=true; }
+    }
+    overlay.oncancel=e=>{ e.preventDefault(); sluit(null); };
+    function sluit(r){ overlay.close(); ok.onclick=terug.onclick=ann.onclick=null; resolve(r); }
+    terug.onclick=()=>{ stapel.pop(); toon(); };
+    ann.onclick=()=>sluit(null);
+    ok.onclick=()=>sluit({delen:stapel.map(x=>x.naam)});
+    overlay.showModal();
+    (async()=>{ lijst.innerHTML='<div class="od-leeg">Mappen laden…</div>'; try{ stapel.push({id:await odMapIdViaPad(PROJECTEN_ROOT),naam:PROJECTEN_ROOT}); }catch(_){} toon(); })();
+  });
+}
+/* Verslag per project bewaren, net als in de vorige versie */
+const projectSleutel=()=>project?project.pad:'';
+function wisselProject(nieuw){
+  S.logs=S.logs||{};
+  // uitkomsten die nog zonder project in het verslag stonden, gaan mee naar het gekozen project
+  const los=(!S.logKey && nieuw) ? S.saved : [], losWt=wt(); S.logs[S.logKey||'']=los.length?[]:S.saved;
+  project=nieuw; S.logKey=projectSleutel();
+  S.saved=(S.logs[S.logKey]||[]).concat(los); if(los.length && losWt && !wt()) S.wtype[S.logKey]=losWt;
+  save();
+}
+async function kiesProject(){
+  try{ await graphRefreshToken(); }
+  catch(e){ if(confirm('Niet ingelogd bij OneDrive. Nu inloggen?')) VILogin.naarInlog(); return; }
+  const keuze=await kiesOnedriveMap(); if(!keuze) return;
+  const delen=keuze.delen;
+  if(!delen.length){ toast('Kies een projectmap, niet de hoofdmap van OneDrive'); return; }
+  let naam, doel;
+  if(delen[delen.length-1]===SUBMAP && delen.length>=2){ naam=delen[delen.length-2]; doel=delen; }
+  else { naam=delen[delen.length-1]; doel=[...delen,SUBMAP]; }
+  const nieuw={naam, pad:doel.join('/')};
+  try{ localStorage.setItem('bs_gekozen_project',JSON.stringify(nieuw)); }catch(e){}
+  wisselProject(nieuw); melding=null;
+  await laadProjectGegevens(); render(); controleerOneDrive();
+}
+// adres uit projectgegevens.json (door de Projectmap-app geschreven) als projectnaam gebruiken
+async function laadProjectGegevens(){
+  if(!project) return;
+  S.project=project.naam;
+  try{
+    const token=await graphRefreshToken();
+    const r=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(project.pad)+'/projectgegevens.json:/content',{headers:{Authorization:'Bearer '+token}});
+    if(r.ok){ const pg=JSON.parse(await r.text()); if(pg && pg.adres) S.project=pg.adres; }
+  }catch(_){}
+  save(); $('#project').value=S.project; if(S.view!=='run' && (document.activeElement||{}).id!=='zoek') render();
+}
+// bijhouden wat er per project is opgeslagen, zodat de balk weet of het verslag bijgewerkt is
+function opslagInfo(){ S.opslag=S.opslag||{}; return project? S.opslag[project.pad] : null; }
+function vingerafdruk(){ return JSON.stringify(S.saved.map(e=>[e.id,e.ruimte,e.title,e.notitie,e.lines])); }
+function opslagStatus(){ if(!project || !S.saved.length) return 'leeg'; const i=opslagInfo(); return i && i.vinger===vingerafdruk() ? 'bij' : 'achter'; }
+function toonOpgeslagen(){
+  const i=opslagInfo(); if(!i) return;
+  zetBalk('opgeslagen','✅ Verslag opgeslagen in de projectmap · '+project.naam+' / '+SUBMAP+' · '+i.aantal+' uitkomst'+(i.aantal===1?'':'en')+' · '+i.tijd,[['Wijzig project',kiesProject],['Controleer',controleerOneDrive]]);
+}
+let opslaanBezig=false, opslaanNogEens=false, laatsteFout='';
+// bevestiging direct onder de knop "Toevoegen aan verslag" (de balk bovenaan valt op de telefoon buiten beeld)
+function inlineStatus(){
+  if(!OD) return '';
+  let soort, t;
+  if(!project){ soort='let'; t='☁️ Nog niet opgeslagen: kies eerst het project.'; }
+  else if(opslaanBezig){ soort=''; t='☁️ Opslaan in de projectmap…'; }
+  else if(laatsteFout){ soort='fout'; t='❌ Niet opgeslagen: '+laatsteFout; }
+  else if(opslagStatus()==='bij'){ const i=opslagInfo(); soort='opgeslagen'; t='✅ Opgeslagen in de projectmap · '+SUBMAP+' · '+i.tijd; }
+  else return '';
+  return '<div class="balk '+soort+'" role="status">'+esc(t)+(!project?' <button type="button" data-act="odsave">Kies project</button>':soort==='fout'?' <button type="button" data-act="odsave">Opnieuw proberen</button>':'')+'</div>';
+}
+async function opslaanInProject(stil){
+  if(!S.saved.length){ melding={soort:'fout',tekst:'Er staat nog niets in het verslag.'}; render(); return; }
+  if(!project){ await kiesProject(); if(!project) return; }
+  if(opslaanBezig){ opslaanNogEens=true; return; }
+  opslaanBezig=true; laatsteFout='';
+  zetBalk('','☁️ Verslag opslaan in de projectmap…'); render();
+  const vinger=vingerafdruk(), aantal=S.saved.length, pad=project.pad;
+  try{
+    if(!navigator.onLine) throw new Error('geen internet. Zodra je weer bereik hebt, wordt het automatisch opgeslagen.');
+    const pdf=await maakPdf();
+    const token=await graphRefreshToken();
+    const bestaat=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(pad),{headers:{Authorization:'Bearer '+token}});
+    if(bestaat.status===404) throw new Error('projectmap bestaat niet in OneDrive: '+pad+'. Kies het project opnieuw.');
+    const naam=bestandsnaam();
+    const resp=await fetch('https://graph.microsoft.com/v1.0/me/drive/root:/'+encodeURIComponent(pad)+'/'+encodeURIComponent(naam)+':/content?@microsoft.graph.conflictBehavior=replace',{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/pdf'},body:new Blob([pdf],{type:'application/pdf'})});
+    if(!resp.ok){ let m=resp.statusText; try{ m=(await resp.json()).error.message||m; }catch(_){} throw new Error(m); }
+    const res=await resp.json();
+    const tijd=new Date().toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+    S.opslag=S.opslag||{}; S.opslag[pad]={vinger, aantal, tijd, naam:res.name||naam}; save();
+    melding={soort:'ok', tekst:'Opgeslagen in '+project.naam+' / '+SUBMAP+' als “'+(res.name||naam)+'” ('+tijd+').'};
+    if(project && project.pad===pad) toonOpgeslagen();
+    toast('Opgeslagen in de projectmap');
+  }catch(e){
+    laatsteFout=String(e.message||e);
+    melding={soort:'fout', tekst:'Niet opgeslagen in OneDrive: '+(e.message||e)+' Het verslag staat nog hier in de tool.'};
+    zetBalk('fout','❌ Verslag niet opgeslagen: '+(e.message||e),[['Opnieuw proberen',()=>opslaanInProject()]]);
+    if(!stil) toast('Opslaan in de projectmap mislukt');
+  }finally{
+    opslaanBezig=false;
+    if(opslaanNogEens){ opslaanNogEens=false; opslaanInProject(true); }
+  }
+  render();
+}
+
+function sketchSVG(){
+  return '<div class="sketch" aria-label="Doorsnede kelder met h1 en h2"><svg viewBox="0 0 420 210" role="img">'+
+  '<rect x="60" y="62" width="250" height="10" style="fill:var(--muted)"/>'+
+  '<rect x="60" y="72" width="10" height="110" style="fill:var(--muted)"/><rect x="300" y="72" width="10" height="110" style="fill:var(--muted)"/>'+
+  '<rect x="60" y="182" width="250" height="8" style="fill:var(--muted)"/>'+
+  '<path d="M10 90 H60 M310 90 H410" style="stroke:var(--accent);stroke-width:2;fill:none"/>'+
+  '<path d="M14 90 l8 8 M28 90 l8 8 M42 90 l8 8 M320 90 l8 8 M334 90 l8 8 M348 90 l8 8 M362 90 l8 8 M376 90 l8 8 M390 90 l8 8" style="stroke:var(--accent);stroke-width:1.2;fill:none"/>'+
+  '<text x="335" y="84" font-size="12" style="fill:var(--accent)" font-family="IBM Plex Mono, monospace">maaiveld</text>'+
+  '<text x="120" y="54" font-size="12" style="fill:var(--ink)" font-family="IBM Plex Sans, sans-serif">begane grond (thermische zone)</text>'+
+  '<text x="160" y="140" font-size="13" style="fill:var(--ink)" font-family="IBM Plex Sans, sans-serif">kelder</text>'+
+  '<path d="M240 62 V182" style="stroke:var(--warm);stroke-width:1.5;fill:none"/><path d="M234 62 H246 M234 182 H246" style="stroke:var(--warm);stroke-width:1.5;fill:none"/>'+
+  '<text x="250" y="128" font-size="13" style="fill:var(--warm)" font-family="IBM Plex Mono, monospace">h1</text>'+
+  '<path d="M30 62 V90" style="stroke:var(--cold);stroke-width:1.5;fill:none"/><path d="M24 62 H36" style="stroke:var(--cold);stroke-width:1.5;fill:none"/>'+
+  '<path d="M36 62 H60" style="stroke:var(--cold);stroke-width:1;stroke-dasharray:3 3;fill:none"/>'+
+  '<text x="10" y="80" font-size="13" style="fill:var(--cold)" font-family="IBM Plex Mono, monospace">h2</text>'+
+  '<text x="60" y="206" font-size="11" style="fill:var(--muted)" font-family="IBM Plex Sans, sans-serif">h1: woningvloer → keldervloer · h2: vloer boven maaiveld</text>'+
+  '</svg></div>';
+}
+
+/* ============================================================
+   WEERGAVE
+   ============================================================ */
+function toast(t){ const el=$('#toast'); el.textContent=t; el.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>el.hidden=true, 2600); }
+
+/* ---- overzicht ---- */
+const norm = t => strip(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[’‘]/g,"'");
+const zoekIndex={};
+function zoekTekst(f){
+  if(zoekIndex[f]) return zoekIndex[f];
+  const F=FLOWS[f], K=KAART[f]||{};
+  const diep=Object.values(F.nodes).map(n=>[n.q,n.short,n.title].filter(Boolean).join(' ')).join(' ');
+  return zoekIndex[f]=norm([K.titel,K.oms,K.tref,F.afb,F.title,diep].join(' '));
+}
+function zoekTreffers(z){ const w=norm(z).split(/\s+/).filter(Boolean); return Object.keys(KAART).filter(f=>w.every(x=>zoekTekst(f).includes(x))); }
+function kaartHTML(f){
+  const K=KAART[f], F=FLOWS[f];
+  return '<button type="button" class="kaart" data-start="'+f+'"><b>'+esc(K.titel)+(K.nieuw?'<span class="nieuw">Nieuw</span>':'')+'</b><span class="oms">'+esc(K.oms)+'</span><span class="bron">ISSO 82.1 · '+esc(F.afb)+'</span><span class="start">Start schema</span></button>';
+}
+function lijstHTML(){
+  const z=(S.zoek||'').trim(), hits=zoekTreffers(z), basis=hits.filter(f=>KAART[f].groep==='basis'), detail=hits.filter(f=>KAART[f].groep==='detail');
+  let h='';
+  if(z){
+    const n=basis.length+(S.detail?detail.length:0);
+    h+='<p class="treffers" role="status">'+(n===0?'Geen schema gevonden':n===1?'1 schema gevonden':n+' schema’s gevonden')+' voor “'+esc(z)+'”.'+
+      (!S.detail&&detail.length?' <button type="button" data-act="detail">Toon ook '+detail.length+' voor detailopname</button>':'')+(hits.length?'':' <button type="button" data-start="route">Kies op soort ruimte</button>')+'</p>';
+  } else h+='<button type="button" class="kaart wegwijs" data-start="route"><div><b>Welk schema heb ik nodig?</b><span class="oms">Kies de soort ruimte, dan wijst de tool de weg.</span></div><span class="start">Start</span></button>';
+  if(basis.length) h+='<h2 class="groep">Basisopname</h2><div class="kaarten">'+basis.map(kaartHTML).join('')+'</div>';
+  if(S.detail && detail.length) h+='<h2 class="groep">Detailopname</h2><div class="kaarten">'+detail.map(kaartHTML).join('')+'</div>';
+  return h;
+}
+function woningHTML(){
+  const v=wt();
+  return '<div class="woning"><span>Woning:</span>'+['huis','gebouw'].map(k=>'<button type="button" data-wt="'+k+'" aria-pressed="'+(v===k)+'">'+WT_LABEL[k]+'</button>').join('')+
+    '<p>'+(v==='huis'?'Bij een woonhuis slaat de tool schema 6.4 over.':v==='gebouw'?'Volledige schema’s, inclusief 6.4.':'Een beneden- of bovenwoning telt als woning in een woongebouw (§7.1.1.1).')+'</p></div>';
+}
+function verderBalk(){
+  if(!hasProgress() || S.run.savedAt) return '';
+  const f=flowOf(S.run.cur);
+  return '<div class="balk"><span>Je was bezig met <b>'+esc((KAART[f]||{}).titel||FLOWS[f].title)+'</b>.</span><button type="button" data-act="verder">Ga verder</button></div>';
+}
+function renderHome(w){
+  w.innerHTML='<h1>Beslisschema’s</h1><p class="onder">Beantwoord de vragen en je krijgt de uitkomst volgens de ISSO 82.1.</p>'+
+    '<div class="balk" id="od-status" hidden></div>'+verderBalk()+
+    (S.saved.length?'<div class="balk ok"><span>Verslag'+(S.project?' <b>'+esc(S.project)+'</b>':'')+': '+S.saved.length+(S.saved.length===1?' uitkomst':' uitkomsten')+'</span><button type="button" data-act="verslag">Bekijk verslag</button></div>':'')+
+    '<div class="zoek"><input id="zoek" type="search" aria-label="Zoek een schema op trefwoord" placeholder="Zoek op trefwoord, bijv. berging" autocomplete="off" value="'+esc(S.zoek||'')+'"><button type="button" data-act="wis" id="wis" aria-label="Zoekopdracht wissen"'+(S.zoek?'':' hidden')+'>×</button></div>'+
+    '<button type="button" class="schakel" role="switch" aria-checked="'+!!S.detail+'" data-act="detail" id="schakel"><i></i><span>Toon ook schema’s voor detailopname</span></button>'+
+    '<div id="lijst">'+lijstHTML()+'</div>';
+  herstelBalk();
+}
+
+/* ---- vraag ---- */
+function langste(ref, gezien){
+  const n=node(ref); if(n.type!=='q' || gezien.includes(ref)) return 0;
+  let m=0; n.options.forEach(o=>{ if(!o.to) return; const r=resolve(ref,o.to); if(flowOf(r)===flowOf(ref)) m=Math.max(m, langste(r, gezien.concat(ref))); });
+  return 1+m;
+}
+function voortgang(ref){
+  const f=flowOf(ref), st=S.run.steps, van=segStart(f); let klaar=0;
+  for(let i=van+1;i<st.length;i++) if(st[i].kind==='q' && flowOf(st[i].ref)===f) klaar++;
+  const rest=langste(ref,[]);
+  return {nr:klaar+1, pct: rest? Math.max(6, Math.round(klaar/(klaar+rest)*100)) : 100};
+}
+function viaGroepBergingen(){ return S.run.steps.some(s=>s.kind==='q' && s.ref==='route.r1' && s.k==='groepberg'); }
+function heeftInfo(n){ return !!(n.note || (n.tips&&n.tips.length) || (n.gb&&viaGroepBergingen())); }
+function infoHTML(n){
+  let h='';
+  if(n.note) h+='<div class="blok"><h3>'+esc(n.note.h)+'</h3>'+(n.note.p||[]).map(p=>'<p>'+p+'</p>').join('')+(n.note.ul?'<ul>'+n.note.ul.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'')+'</div>';
+  if(n.gb&&viaGroepBergingen()) h+='<div class="blok gb"><h3>Groep bergingen</h3><ul>'+n.gb.map(t=>'<li>'+t+'</li>').join('')+'</ul></div>';
+  if(n.tips&&n.tips.length) h+='<div class="blok let"><h3>Let op</h3><ul>'+n.tips.map(t=>'<li>'+t+'</li>').join('')+'</ul></div>';
+  return h;
+}
+function openInfo(){ const n=node(S.run.cur); if(n.type!=='q'||!heeftInfo(n)) return; $('#info-inh').innerHTML=infoHTML(n); const d=$('#dlg-info'); d.showModal(); $('#info-inh').scrollTop=0; }
+
+function keuzeHTML(o, aan){ return '<button type="button" class="keuze'+(aan?' hulp':'')+'" data-k="'+o.k+'"><span>'+esc(o.label)+'</span>'+(o.hint?'<small>'+esc(o.hint)+'</small>':'')+(aan?'<small class="volgens">volgens de rekenhulp</small>':'')+'</button>'; }
+function knoppenHTML(ref,n,res){
+  const vis=n.options.filter(optZichtbaar), aan=o=>!!(res && res.k===o.k && n.options.length>1);
+  const info=heeftInfo(n);
+  if(n.groups) return (info?'<button type="button" class="infobreed" data-act="info">Toelichting</button>':'')+Object.keys(n.groups).map(g=>'<div class="keuzegroep"><h3>'+esc(n.groups[g].t)+'</h3><div class="keuzes">'+vis.filter(o=>o.g===g).map(o=>keuzeHTML(o,false)).join('')+'</div></div>').join('');
+  const ja=vis.find(o=>o.k==='ja'), nee=vis.find(o=>o.k==='nee'), rest=vis.filter(o=>o!==ja&&o!==nee);
+  if(ja && nee){
+    const kn=(o,c)=>'<button type="button" class="kn '+c+(aan(o)?' hulp':'')+'" data-k="'+o.k+'">'+esc(o.label)+(o.hint?'<small>'+esc(o.hint.replace(/^→ /,''))+'</small>':'')+(aan(o)?'<small class="volgens">volgens de rekenhulp</small>':'')+'</button>';
+    return '<div class="janee">'+kn(ja,'ja')+(info?'<button type="button" class="info" data-act="info" aria-label="Toelichting bij deze vraag">i</button>':'')+kn(nee,'nee')+'</div>'+(rest.length?'<div class="keuzes">'+rest.map(o=>keuzeHTML(o,aan(o))).join('')+'</div>':'');
+  }
+  return '<div class="keuzes">'+vis.map(o=>keuzeHTML(o,aan(o))).join('')+'</div>'+(info?'<button type="button" class="infobreed" data-act="info">Toelichting</button>':'');
+}
+function hasData(d){ return JSON.stringify(d).replace(/"(oms|iso|naam|mt|e)":"[^"]*"/g,'').match(/"[^"]+":"[^"]+"/) || d.kantel; }
+function suggText(n,res){ const o=n.options.find(o=>o.k===res.k); return (o && n.options.length>1)?'<br>Volgens de rekenhulp: <b>'+esc(o.label)+'</b>':''; }
+function helperHTML(ref,n){
+  if(!n.helper) return '';
+  const H=HELPERS[n.helper.type], d=hData(ref,n.helper), res=H.compute(d,n.helper);
+  return '<details class="vak" id="helper"'+(n.helper.open||hasData(d)?' open':'')+'><summary>'+H.title+'</summary><div>'+H.render(d,n.helper)+'<div class="hres" id="hres">'+(res?res.text+suggText(n,res):'')+'</div></div></details>';
+}
+function routeHTML(){
+  const r=S.run; if(!hasProgress()) return '';
+  let h='';
+  r.steps.forEach((x,i)=>{
+    if(x.kind==='flow'){ if(!x.ret) h+='<li class="fl">'+esc(FLOWS[x.flow].title)+' · '+esc(FLOWS[x.flow].afb)+'</li>'; return; }
+    const n=node(x.ref);
+    if(x.kind==='q'){
+      const extra=(x.hs?'<small>'+esc(x.hs)+'</small>':'')+(x.derived?'<small>overgenomen uit eerder antwoord</small>':'')+(x.viaSub?'<small>uitkomst van het doorlopen schema</small>':'');
+      const inh='<span>'+esc(n.short||strip(n.q))+extra+'</span><b>'+esc(x.label)+'</b>';
+      h+='<li>'+(x.derived||x.viaSub?'<div class="r">'+inh+'</div>':'<button type="button" data-back="'+i+'">'+inh+'</button>')+'</li>';
+    } else h+='<li><button type="button" data-back="'+i+'"><span>Uitkomst</span><b>'+esc(strip(n.title))+'</b></button></li>';
+  });
+  return '<details class="vak" id="route"'+(S.routeOpen?' open':'')+'><summary>Gegeven antwoorden</summary><div><p class="klein">Tik op een antwoord om terug te gaan naar die vraag.</p><ul class="route">'+h+'</ul></div></details>';
+}
+function introHTML(F,f){ return (F.intro||F.voor)?'<div class="vak"><h3>Over dit schema</h3><p style="margin-top:6px">'+F.intro+'</p>'+(F.voor?'<div class="voor">'+F.voor+'</div>':'')+'</div>':''; }
+function combisTable(){
+  const z=node('klimaat.z5'); const d=S.run.helpers[hKey('klimaat.z5', z.helper.key)]; const res=d?HELPERS.combis.compute(d):null;
+  if(!res) return '<p>Vul eerst de combinaties in (vorige stap).</p>';
+  return '<div class="tbl"><table class="zones"><thead><tr><th>Combinatie</th><th>Ag (m²)</th><th>Uitkomst</th></tr></thead><tbody>'+
+    res.rows.map(x=>'<tr><td>'+esc(x.naam)+'</td><td class="num">'+fmt(x.ag,1)+'</td><td>'+(x.max?'grootste, eigen klimatiseringszone':x.klein?'minder dan 10% ('+fmt(res.lim,1)+' m²), mag bij de grootste':'eigen klimatiseringszone')+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function acties(eind){
+  return '<button type="button" data-act="back">Terug</button><button type="button" data-act="opnieuw">Opnieuw</button><button type="button" data-act="home">'+(eind?'Nieuw schema':'Overzicht')+'</button>';
+}
+function renderRun(w){
+  const r=S.run, ref=r.cur, n=node(ref), f=flowOf(ref), F=FLOWS[f];
+  let h='<div class="paneel">';
+  const sub=r.stack.length?'<div class="subbanner">Je doorloopt dit schema voor een vraag uit schema 6.4.'+(f==='overig'?' Beoordeel de ruimte vanuit het gebouw waar hij bij hoort.':'')+' De uitkomst gaat terug naar die vraag.</div>':'';
+  if(n.type==='q'){
+    const v=voortgang(ref), res=n.helper?HELPERS[n.helper.type].compute(hData(ref,n.helper),n.helper):null;
+    h+='<div class="voortgang" aria-hidden="true"><i style="width:'+v.pct+'%"></i></div><div class="regel"><b>Vraag '+v.nr+'</b><span>'+esc(F.num?'Afb. '+F.num:F.afb)+'</span></div>'+sub+
+      '<h2 tabindex="-1" id="kop">'+esc(n.q)+'</h2>'+(n.sub?'<p class="sub">'+n.sub+'</p>':'')+'<div id="opts">'+knoppenHTML(ref,n,res)+'</div><div class="acties">'+acties(false)+'</div></div>';
+    const eerste=r.steps.length && r.steps[r.steps.length-1].kind==='flow' && !r.steps[r.steps.length-1].ret;
+    if(n.sketch) h+='<div class="vak">'+sketchSVG()+'</div>';
+    h+=helperHTML(ref,n)+(eerste?introHTML(F,f):'')+routeHTML();
+  } else {
+    h+='<div class="voortgang" aria-hidden="true"><i style="width:100%"></i></div><div class="regel"><b>Uitkomst</b><span>'+esc(F.num?'Afb. '+F.num:F.afb)+'</span></div>'+sub+
+      '<div class="uitkomst">'+(n.verdict!=='res'?'<span class="soort s-'+n.verdict+'">'+esc(VERDICT_LABEL[n.verdict])+'</span>':'')+'<h2 tabindex="-1" id="kop">'+esc(n.title)+'</h2>'+(n.text?'<p>'+n.text+'</p>':'')+
+      (bulletsVan(n)?'<ul>'+bulletsVan(n).map(b=>'<li>'+b+'</li>').join('')+'</ul>':'')+(n.dyn==='combis'?combisTable():'')+(n.html?'<div class="tbl endhtml">'+n.html+'</div>':'')+
+      (n.contWH && !r.stack.length?woningHTML():'')+'</div><div class="acties">';
+    if(r.stack.length){
+      const fr=r.stack[r.stack.length-1], o=node(fr.ref).options.find(o=>o.k===fr.map[n.verdict]);
+      if(o) h+='<button type="button" class="vol" data-act="return">Terug naar schema 6.4 met antwoord “'+esc(o.label)+'”</button>';
+      else h+='<p>Deze uitkomst beantwoordt de vraag in schema 6.4 niet. Ga terug en kies daar Ja of Nee.</p>';
+      h+='<button type="button" data-act="back">Terug</button>';
+    } else {
+      const cd=contDoel(n);
+      if(cd) h+='<button type="button" class="vol" data-act="cont">'+esc(cd.label)+'</button>';
+      if(cd && cd!==n.cont) h+='<button type="button" style="flex-basis:100%" data-act="contvol">Toch volledig schema 6.4 (buren of andere functie)</button>';
+      h+='<button type="button" class="'+(cd?'':'vol')+'" style="flex-basis:100%" data-act="pdf">'+(r.savedAt?'Notities aanpassen of PDF':'Notities, opslaan en PDF')+'</button>'+acties(true);
+    }
+    h+='</div></div>'+(r.savedAt && !r.stack.length?'<div id="inline">'+inlineStatus()+'</div>':'')+routeHTML();
+  }
+  w.innerHTML='<div class="balk" id="od-status" style="margin:0 0 14px" hidden></div>'+h; herstelBalk();
+}
+
+/* ---- verslag ---- */
+function renderVerslag(w){
+  let h='<h1>Verslag</h1><p class="onder">'+esc(S.project||'Nog geen adres ingevuld')+'</p><div class="balk" id="od-status" hidden></div>';
+  if(!S.saved.length) h+='<div class="vak"><p>Nog geen uitkomsten. Doorloop een schema en kies bij de uitkomst “Notities, opslaan en PDF”.</p></div><div class="rijknop"><button type="button" class="knop vol" data-act="home">Naar het overzicht</button></div>';
+  else {
+    h+='<div class="rijknop">'+(OD?'<button type="button" class="knop vol" data-act="odsave">Opslaan in projectmap</button>':'')+(inFrame?'':'<button type="button" class="knop'+(OD?'':' vol')+'" data-act="file">PDF downloaden</button>')+'<button type="button" class="knop" data-act="copy">Kopieer tekst</button><button type="button" class="knop" data-act="home">Nieuw schema</button></div>';
+    if(melding) h+='<div class="balk '+(melding.soort==='ok'?'opgeslagen':'fout')+'" role="status">'+esc(melding.tekst)+'</div>';
+    S.saved.forEach((e,i)=>{ h+='<div class="vak entry"><h3>'+esc(e.ruimte)+'</h3><div class="uit s-'+e.verdict+'">'+esc(e.title)+'</div>'+(e.notitie?'<div class="not">'+esc(e.notitie)+'</div>':'')+
+      '<details><summary>Vragen en antwoorden</summary><pre>'+esc(e.lines.join('\n'))+'</pre></details><div class="meta"><span>'+esc(e.soort||'')+(e.soort?' · ':'')+esc(e.datum)+'</span><button type="button" data-act="del" data-i="'+i+'">Verwijder</button></div></div>'; });
+    h+='<div class="rijknop">'+(S.clearAsk?'<button type="button" class="knop" data-act="clearno">Annuleren</button><button type="button" class="knop vol" data-act="clearyes">Ja, alle '+S.saved.length+' verwijderen</button>':'<button type="button" class="knop" data-act="clearask">Verslag leegmaken</button>')+'</div><pre id="reportPre" style="position:absolute;left:-9999px">'+esc(reportText())+'</pre>';
+  }
+  w.innerHTML=h; herstelBalk();
+}
+function render(){ const w=$('#work'); if(S.view==='run') renderRun(w); else if(S.view==='verslag') renderVerslag(w); else renderHome(w); }
+function toonView(v){ S.view=v; S.clearAsk=false; save(); render(); window.scrollTo({top:0}); }
+function naarKop(){ window.scrollTo({top:0}); const k=$('#kop'); if(k) k.focus({preventScroll:true}); }
+
+/* ============================================================
+   NOTITIES, ADRES EN OPSLAAN
+   ============================================================ */
+const PDOK='https://api.pdok.nl/bzk/locatieserver/search/v3_1';
+function adresMelding(t,fout){ const el=$('#adresmeld'); el.textContent=t||''; el.hidden=!t; el.className='adresmeld'+(fout?' fout':''); }
+function zetAdres(a){ S.project=a; save(); $('#project').value=a; }
+function openPdf(){
+  $('#ruimte').value=S.run.ruimte||''; $('#notitie').value=S.run.notitie||''; $('#project').value=S.project||''; $('#pc').value=''; $('#hn').value='';
+  adresMelding(!project && S.saved.length && !S.run.savedAt ? 'In het verslag staan al '+S.saved.length+' uitkomst(en). Ander adres? Maak dan eerst het verslag leeg.' : '');
+  $('#knop-opslaan').textContent = OD && project ? 'Opslaan in projectmap' : 'Opslaan in verslag';
+  $('#knop-losse').hidden=inFrame;
+  $('#dlg-pdf').showModal();
+}
+async function zoekAdres(){
+  const pc=$('#pc').value.replace(/\s/g,'').toUpperCase(), hn=$('#hn').value.trim();
+  if(!/^[1-9]\d{3}[A-Z]{2}$/.test(pc) || !/^\d/.test(hn)){ adresMelding('Vul een postcode (1234 AB) en een huisnummer in.',true); return; }
+  adresMelding('Adres zoeken…');
+  try{
+    const r=await fetch(PDOK+'/free?q='+encodeURIComponent(pc+' '+hn)+'&fq=type:adres&fq=postcode:'+pc+'&rows=20&fl=weergavenaam,huis_nlt'); if(!r.ok) throw 0;
+    const docs=(await r.json()).response.docs||[], kaal=t=>String(t).toLowerCase().replace(/[\s-]/g,'');
+    const d=docs.find(x=>kaal(x.huis_nlt)===kaal(hn));
+    if(!d){ adresMelding('Geen adres gevonden met '+pc+' '+hn+'. Vul het adres hieronder zelf in.',true); return; }
+    zetAdres(d.weergavenaam); adresMelding('Gevonden: '+d.weergavenaam);
+  }catch(e){ adresMelding('De adreszoeker is niet bereikbaar. Vul het adres hieronder zelf in.',true); }
+}
+function huidigeLocatie(){
+  if(!navigator.geolocation){ adresMelding('Dit apparaat geeft geen locatie door.',true); return; }
+  adresMelding('Locatie bepalen…');
+  navigator.geolocation.getCurrentPosition(async p=>{
+    try{
+      const r=await fetch(PDOK+'/reverse?lat='+p.coords.latitude+'&lon='+p.coords.longitude+'&type=adres&rows=1&fl='+encodeURIComponent('weergavenaam afstand')); if(!r.ok) throw 0;
+      const d=((await r.json()).response.docs||[])[0];
+      if(!d){ adresMelding('Geen adres in de buurt gevonden.',true); return; }
+      zetAdres(d.weergavenaam); adresMelding('Dichtstbijzijnde adres ('+Math.round(d.afstand)+' m). Controleer het huisnummer.');
+    }catch(e){ adresMelding('De adreszoeker is niet bereikbaar. Vul het adres hieronder zelf in.',true); }
+  }, e=>adresMelding(e.code===1?'Geen toestemming voor de locatie. Zet die aan in de instellingen van je browser.':'De locatie is nu niet te bepalen.',true), {enableHighAccuracy:true,timeout:12000});
+}
+
+/* ============================================================
+   BEDIENING
+   ============================================================ */
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{ if(e.target.closest('[data-sluit]') || (e.target===d && d.id!=='od-overlay')) d.close(); }));
+document.addEventListener('click', e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.start){ startFlow(t.dataset.start); naarKop(); return; }
+  if(t.dataset.wt){ zetWt(wt()===t.dataset.wt?'':t.dataset.wt); return; }
+  if(t.dataset.k){ answer(t.dataset.k); naarKop(); return; }
+  if(t.dataset.back!=null){ backTo(+t.dataset.back); naarKop(); return; }
+  const a=t.dataset.act; if(!a) return;
+  if(a==='home') toonView('home');
+  else if(a==='verder') toonView('run');
+  else if(a==='verslag') toonView('verslag');
+  else if(a==='back'){ if(hasProgress()||S.run.steps.some(s=>s.before)){ backOne(); naarKop(); } else toonView('home'); }
+  else if(a==='opnieuw'){ startFlow(S.run.tab); naarKop(); }
+  else if(a==='info') openInfo();
+  else if(a==='wis'){ S.zoek=''; save(); render(); $('#zoek').focus(); }
+  else if(a==='detail'){ S.detail=!S.detail; save(); $('#schakel').setAttribute('aria-checked',S.detail); $('#lijst').innerHTML=lijstHTML(); }
+  else if(a==='cont'){ continueFlow(); naarKop(); }
+  else if(a==='contvol'){ continueFlow(true); naarKop(); }
+  else if(a==='return'){ returnSub(); naarKop(); }
+  else if(a==='pdf') openPdf();
+  else if(a==='zoekadres') zoekAdres();
+  else if(a==='locatie') huidigeLocatie();
+  else if(a==='opslaan'){ $('#dlg-pdf').close(); addToReport(); }
+  else if(a==='losse') saveRun();
+  else if(a==='copy') copyReport();
+  else if(a==='file') saveFile();
+  else if(a==='odsave') opslaanInProject();
+  else if(a==='clearask'){ S.clearAsk=true; render(); }
+  else if(a==='clearno'){ S.clearAsk=false; render(); }
+  else if(a==='clearyes'){ S.saved=[]; S.clearAsk=false; S.run.savedAt=null; melding=null; save(); render(); toast('Verslag leeggemaakt'); }
+  else if(a==='del'){ const weg=S.saved.splice(+t.dataset.i,1)[0]; if(weg && weg.id===S.run.id) S.run.savedAt=null; melding=null; save(); render(); if(OD && project && S.saved.length) opslaanInProject(true); }
+  else if(a==='addrow' || a==='delrow'){
+    const n=node(S.run.cur), d=hData(S.run.cur,n.helper), arr=d[t.dataset.p], leeg=k=>k==='iso'?'ja':k==='mt'?'nee':'';
+    if(a==='addrow') arr.push(Object.fromEntries(Object.keys(arr[0]).map(k=>[k,leeg(k)]))); else if(arr.length>1) arr.splice(+t.dataset.i,1); else Object.keys(arr[0]).forEach(k=>arr[0][k]=leeg(k));
+    save(); const y=window.scrollY; render(); $('#helper').open=true; window.scrollTo({top:y});
+  }
+});
+document.addEventListener('toggle', e=>{ if(e.target.id==='route'){ S.routeOpen=e.target.open; save(); } }, true);
+
+function onHelperInput(el){
+  const ref=S.run.cur, n=node(ref); if(!n.helper) return; const d=hData(ref,n.helper);
+  const path=el.dataset.h.split('.'); let o=d; for(let i=0;i<path.length-1;i++) o=o[path[i]];
+  o[path[path.length-1]] = el.type==='checkbox' ? el.checked : el.value;
+  const res=HELPERS[n.helper.type].compute(d,n.helper);
+  $('#hres').innerHTML = res ? res.text+suggText(n,res) : '';
+  $('#opts').innerHTML = knoppenHTML(ref,n,res);
+  save();
+}
+document.addEventListener('input', e=>{
+  const el=e.target;
+  if(el.id==='zoek'){ S.zoek=el.value; save(); $('#wis').hidden=!el.value; $('#lijst').innerHTML=lijstHTML(); }
+  else if(el.id==='project'){ S.project=el.value; save(); }
+  else if(el.id==='ruimte'){ S.run.ruimte=el.value; save(); }
+  else if(el.id==='notitie'){ S.run.notitie=el.value; save(); }
+  else if(el.dataset && el.dataset.h) onHelperInput(el);
+});
+document.addEventListener('keydown', e=>{
+  if(e.key==='Enter' && (e.target.id==='pc'||e.target.id==='hn')){ e.preventDefault(); zoekAdres(); return; }
+  if(S.view!=='run' || document.querySelector('dialog[open]')) return;
+  if(/^(input|select|textarea)$/i.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey) return;
+  const n=node(S.run.cur); if(n.type!=='q') return;
+  if(e.key.toLowerCase()==='i'){ e.preventDefault(); openInfo(); return; }
+  if(n.groups) return;
+  const o=n.options.find(o=>o.key && o.key===e.key.toLowerCase()); if(o){ e.preventDefault(); answer(o.k); naarKop(); }
+});
+
+// in een voorbeeldvenster werken locatie en adreszoeker niet: dan alleen het adresveld tonen
+if(inFrame) ['.adresrij','[data-act=locatie]'].forEach(q=>{ $(q).hidden=true; });
+if(OD){
+  const p=leesProject();
+  if(S.logKey===undefined){ project=p; S.logKey=projectSleutel(); save(); }
+  else if((p?p.pad:'')!==S.logKey){ project={naam:'',pad:S.logKey}; wisselProject(p); }
+  else project=p;
+  if(project) laadProjectGegevens();
+  controleerOneDrive();
+  window.addEventListener('online', controleerOneDrive);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) controleerOneDrive(); });
+}
+render();
+})();
+</script>
+</body>
+</html>

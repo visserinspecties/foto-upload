@@ -62,7 +62,7 @@ async function maak(data){
   if(logo){ const sc=0.62; page.drawPage(logo,{x:R-216*sc,y:H-24-56*sc,width:216*sc,height:56*sc}); }
   tekst('ISSO-PUBLICATIE 82.1 · 7E DRUK',L,46,8,fM,MUTED);
   tekst("Beslisschema's ISSO 82.1",L,74,22,fK,INK);
-  tekst('Verslag thermische zone en aangrenzende ruimten',L,92,10,fR,MUTED);
+  tekst(data.ondertitel||'Verslag thermische zone en aangrenzende ruimten',L,92,10,fR,MUTED);
   y=112; thermo(L,y,R-L,3); y+=20;
   // projectgegevens
   const velden=[['PROJECT / ADRES',data.project||'–'],['WONING',data.woning||'–'],['DATUM',data.datum||''],['OPGESTELD DOOR',data.maker||'']];
@@ -107,6 +107,10 @@ async function maak(data){
     tekst('UITKOMST · '+(LABEL[e.verdict]||'').toUpperCase(),L+18,yy,6.8,fM,KC); yy+=14.5;
     titel.forEach(r=>{ tekst(r,L+18,yy,11.5,fB,INK); yy+=14.5; });
     y+=boxH+14;
+
+    // notities (alleen als ze zijn meegegeven)
+    if(e.notitie){ tekst('NOTITIES',L,y,7,fM,ACC); y+=12;
+      wrap(e.notitie,fR,9.5,BINNEN).forEach(r=>{ ruimte(14); tekst(r,L+10,y,9.5,fR,INK); y+=13; }); y+=8; }
 
     // route en antwoorden
     tekst('ROUTE EN ANTWOORDEN',L,y,7,fM,ACC); y+=12;
