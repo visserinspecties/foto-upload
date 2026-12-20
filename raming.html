@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#432D6A">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Raming">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>Raming en materiaalstaat · Visser Inspecties</title>
+<script src="assets/login.js"></script>
+<script src="assets/home-knop.js" defer></script>
+<script src="assets/richting-kleuren.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap">
+<style>
+:root{
+  --paars:#432D6A; --paars-licht:#EFEAF5; --groen:#3f9a2c; --groen-licht:#e6f3e1;
+  --rood:#b3401f; --rood-licht:#fbeae4; --grijs:#5d5d66; --lijn:#DCD7E3; --bg:#F5F4F7; --kaart:#fff; --tekst:#1f1b27;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tekst);font-family:'Segoe UI',Calibri,system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:16px}
+h1{font-family:Merriweather,Georgia,serif;font-size:1.35rem;margin:.2rem 0 .1rem;color:var(--paars)}
+h2{font-family:Merriweather,Georgia,serif;font-size:1.02rem;margin:0 0 .6rem;color:var(--paars)}
+.sub{color:var(--grijs);font-size:.85rem;margin:0 0 1rem}
+.kaart{background:var(--kaart);border:1px solid var(--lijn);border-radius:12px;padding:16px;margin:0 0 14px}
+.klein{font-size:.78rem;color:var(--grijs)}
+button{font:inherit;cursor:pointer}
+input,select{font:inherit}
+.actie{padding:9px 14px;border-radius:8px;border:1px solid var(--paars);background:var(--paars);color:#fff;font-weight:700;min-height:40px}
+.actie.licht{background:transparent;color:var(--paars)}
+.actie:disabled{opacity:.5;cursor:default}
+.acties{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.odbalk{font-size:.82rem;font-weight:700;padding:9px 12px;border-radius:8px;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--paars-licht);color:var(--paars)}
+.odbalk.ok{background:var(--groen-licht);color:var(--groen)}
+.odbalk.fout{background:var(--rood-licht);color:var(--rood)}
+.odbalk.let{background:#fff1d6;color:#7a4b00}
+.odbalk button{font-size:.78rem;font-weight:700;padding:5px 12px;border:1px solid currentColor;background:var(--kaart);color:inherit;border-radius:6px;min-height:32px}
+.melding{padding:9px 12px;border-radius:8px;font-size:.85rem;margin:10px 0 0}
+.melding.ok{background:var(--groen-licht);color:#245c19}.melding.fout{background:var(--rood-licht);color:var(--rood)}.melding.let{background:#fff1d6;color:#7a4b00}
+.sleep{border:2px dashed var(--lijn);border-radius:10px;padding:14px;text-align:center;color:var(--grijs);font-size:.85rem;margin:10px 0 0}
+.sleep.over{border-color:var(--paars);background:var(--paars-licht)}
+.bron-info{font-size:.85rem;margin:8px 0 0}
+/* hoeveelheden */
+.hv{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin:12px 0 0}
+.hv label{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--lijn);border-radius:8px;padding:6px 10px;font-size:.84rem;background:#FBFAFC}
+.hv label.eigen{border-color:#e0a400;background:#fffaf0}
+.hv label > span:last-child{white-space:nowrap}
+.hv input{width:76px;padding:4px 6px;border:1px solid var(--lijn);border-radius:6px;text-align:right}
+.hv a{font-size:.75rem;color:var(--paars);text-decoration:none}
+.hv .kl{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+details.uitleg{margin:10px 0 0;font-size:.82rem}
+details.uitleg summary{cursor:pointer;color:var(--paars);font-weight:600}
+.ramen-tab{border-collapse:collapse;font-size:.8rem;margin:6px 0 0}
+.ramen-tab td,.ramen-tab th{padding:3px 8px;border-bottom:1px solid #E6E2EC;text-align:left}
+.ramen-tab td.g{text-align:right}
+/* instellingen */
+.inst{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:.86rem}
+.inst label{display:flex;gap:6px;align-items:center}
+.inst input[type=number]{width:70px;padding:4px 6px}
+.inst select{padding:4px 6px}
+.ram-bron{font-size:.8rem;color:var(--grijs);margin:0 0 10px}
+.ram-bron a{color:var(--paars)}
+/* raming-tabel */
+.tabwrap{overflow-x:auto}
+.ram-tab{width:100%;border-collapse:collapse;font-size:.84rem;margin:8px 0}
+.ram-tab th{text-align:left;font-size:.7rem;text-transform:uppercase;color:var(--grijs);padding:6px;border-bottom:2px solid #D6D0DE;white-space:nowrap}
+.ram-tab td{padding:6px;border-bottom:1px solid #E6E2EC;vertical-align:top}
+.ram-tab td small{display:block;color:var(--grijs);font-size:.72rem}
+.ram-tab tr:not(.aan) td b{color:var(--grijs);font-weight:600}
+.ram-tab tr.aan{background:#f4fbf5}
+.ram-tab tr.groep td{background:#F1EDF6;font-weight:800;color:var(--paars);font-size:.76rem;text-transform:uppercase;letter-spacing:.03em;padding:5px 6px}
+.ram-tab input[type=number]{width:86px;padding:4px 6px}
+.ram-tab select{font-size:.74rem;padding:2px 4px;max-width:330px}
+.ram-tab select[data-code]{display:block;margin-top:3px}
+.ram-tab td > a[data-alt]{display:inline-block;margin-top:2px}
+.ram-tab select.bron{max-width:170px;display:block;margin-top:3px}
+.ram-tab .m2{text-align:right;white-space:nowrap;font-weight:700}
+.ram-tab tr.tot td{font-weight:800;background:#F4F2F6;border-top:2px solid var(--paars)}
+.ram-tab tr.isde-tot td{color:#1e7a3c;font-weight:800;background:#F1EDF6}
+.ram-tab a{color:var(--paars);font-size:.75rem;text-decoration:none}
+.ram-tab .wis{border:0;background:none;color:var(--rood);font-size:1rem;padding:0 4px}
+.ram-tab .ram-alt{color:#7a4b00}
+.isde-ja{color:#1e7a3c;font-weight:700}.isde-nee{color:var(--rood)}
+.isde-box{background:#f3f8f1;border:1px solid #cfe3c7;border-radius:8px;padding:8px 12px;font-size:.8rem;margin:6px 0 0}
+.isde-box ul{margin:4px 0 0;padding-left:18px}
+.zoekknop{margin:4px 0 0}
+/* zoek-dialoog */
+.zk-over{position:fixed;inset:0;background:rgba(20,10,35,.45);z-index:9999;display:flex;align-items:center;justify-content:center}
+.zk-dlg{background:#fff;width:min(980px,96vw);max-height:92vh;display:flex;flex-direction:column;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.3);font-size:.85rem}
+.zk-kop{padding:14px 16px 10px;border-bottom:1px solid var(--lijn)}
+.zk-kop h3{margin:0 0 8px;font-family:Merriweather,Georgia,serif;color:var(--paars);font-size:1rem}
+.zk-filter{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.zk-filter input[type=search]{flex:1 1 280px;padding:9px 12px;border:1px solid var(--lijn);border-radius:8px;font-size:1rem}
+.zk-filter label{display:flex;gap:5px;align-items:center;font-size:.82rem}
+.zk-lijst{overflow:auto;padding:0 6px}
+.zk-lijst table{width:100%;border-collapse:collapse}
+.zk-lijst td{padding:6px;border-bottom:1px solid #EEE;vertical-align:top}
+.zk-lijst tr.og td{background:var(--paars);color:#fff;font-weight:800;font-size:.75rem;position:sticky;top:0}
+.zk-lijst tr.sg td{background:#F1EDF6;color:var(--paars);font-weight:700;font-size:.75rem}
+.zk-lijst tr.huidig td{background:#fff6dc}
+.zk-lijst td.p{white-space:nowrap;text-align:right}
+.zk-lijst small{display:block;font-size:.72rem}
+.zk-lijst .ja{color:#1e7a3c}.zk-lijst .nee{color:var(--rood)}
+.zk-lijst button{padding:5px 10px;border-radius:6px;border:1px solid var(--paars);background:var(--paars);color:#fff;font-weight:700;font-size:.78rem}
+.zk-lijst button:disabled{opacity:.4}
+.zk-voet{padding:10px 16px;border-top:1px solid var(--lijn);display:flex;justify-content:space-between;gap:10px;align-items:center}
+.zk-voet button{padding:7px 14px;border-radius:8px;border:1px solid var(--paars);background:#fff;color:var(--paars);font-weight:700}
+mark{background:#ffe9a8;padding:0}
+.bag-pill{display:inline-block;color:#fff;font-weight:700;font-size:.72rem;padding:1px 7px;border-radius:99px}
+footer{max-width:1180px;margin:0 auto;padding:6px 16px 40px;font-size:.75rem;color:var(--grijs)}
+@media (max-width:700px){ .ram-tab{font-size:.78rem} .ram-tab input[type=number]{width:62px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Raming en materiaalstaat</h1>
+  <p class="sub">Kostenraming verduurzaming op basis van de maten uit Huismaten en de RVO-kostenkentallen woningbouw · materiaal zoeken in alle RVO-maatregelen</p>
+
+  <div class="odbalk" id="od-status">☁️ OneDrive: controleren…</div>
+
+  <div class="kaart">
+    <h2>1 · Hoeveelheden uit Huismaten</h2>
+    <div class="acties" style="margin:0">
+      <button class="actie" type="button" id="hm-od">📁 Huismaten-Excel uit projectmap</button>
+      <button class="actie licht" type="button" id="hm-kies">📄 Excel kiezen…</button>
+      <input type="file" id="hm-file" accept=".xlsx,.xls" hidden>
+    </div>
+    <div class="sleep" id="hm-sleep">of sleep hier de Huismaten-Excel (.xlsx) naartoe</div>
+    <div id="hm-info" class="bron-info"></div>
+    <div id="hm-hv"></div>
+  </div>
+
+  <div class="kaart">
+    <h2>2 · Instellingen</h2>
+    <div id="ram-inst"></div>
+  </div>
+
+  <div class="kaart">
+    <h2>3 · Maatregelen</h2>
+    <div id="ram-bron" class="ram-bron">Prijstabel laden…</div>
+    <button class="actie zoekknop" type="button" id="zk-open">🔎 Materiaal / maatregel zoeken en toevoegen</button>
+    <div class="tabwrap" id="ram-tabel"></div>
+    <div id="ram-isde"></div>
+  </div>
+
+  <div class="kaart" id="pv-kaart" hidden>
+    <h2>☀️ Zonnepanelen per dakvlak (indicatie)</h2>
+    <div id="ram-pv"></div>
+  </div>
+
+  <div class="kaart">
+    <h2>4 · Opslaan en delen</h2>
+    <div class="acties" style="margin:0">
+      <button class="actie" type="button" id="uit-od">📁 Excel naar projectmap</button>
+      <button class="actie licht" type="button" id="uit-xlsx">⬇️ Excel downloaden</button>
+      <button class="actie licht" type="button" id="uit-kopie">Kopieer overzicht</button>
+      <button class="actie licht" type="button" id="uit-std">Alles terug naar standaard</button>
+    </div>
+    <div id="uit-melding"></div>
+    <p class="klein" style="margin:10px 0 0">Je keuzes (maatregelen, materialen, eigen prijzen en hoeveelheden) worden per project op dit apparaat onthouden. De Excel bevat de raming, de materiaalstaat (incl. snijverlies) en de hoeveelheden uit Huismaten.</p>
+  </div>
+</div>
+<footer>Visser Inspecties · John Visser · EnergiePrestatie-advies · www.visserinspecties.nl · info@visserinspecties.nl<br>Indicatieve raming, geen offerte. Prijzen: RVO-kostenkentallen woningbouw; nauwkeurigheid volgens RVO −10% tot +25%.</footer>
+
+<!-- OneDrive mappenkiezer -->
+<div class="zk-over" id="od-overlay" style="display:none">
+  <div class="zk-dlg" style="width:min(560px,94vw)">
+    <div class="zk-kop"><h3>Kies het project</h3><div class="klein" id="od-pad">OneDrive</div></div>
+    <div class="zk-lijst" id="od-lijst" style="min-height:200px"></div>
+    <div class="zk-voet"><button type="button" id="od-terug">← Terug</button><span><button type="button" id="od-annuleer">Annuleren</button> <button type="button" id="od-ok" style="background:var(--paars);color:#fff">Dit project</button></span></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v, d=1) => (v==null || isNaN(v)) ? '–' : Number(v).toLocaleString('nl-NL', {minimumFractionDigits:d, maximumFractionDigits:d});
+const eur = v => '€ ' + Math.round(v||0).toLocaleString('nl-NL');
+const getal = v => { const x = parseFloat(String(v ?? '').replace(/\s/g,'').replace(',','.')); return isNaN(x) ? null : x; };
+
+/* ============ Prijzen: dezelfde RVO-set als de Pand Analyse ============ */
+const KK_BESTAND = 'data/kostenkentallen.json';
+const KK_CONTROLE = 'https://github.com/visserinspecties/foto-upload/actions/workflows/kostenkentallen.yml';
+let RVO_KK = {}, KK_META = null, KK_FOUT = false;
+const kkPeil = () => KK_META ? KK_META.prijspeil : 'onbekend';
+const kkBron = () => (KK_META && KK_META.bronbestand || KK_BESTAND).split('/').pop();
+const RVO_VAR = ['egw-tus-enk-min','egw-tus-enk-mid','egw-tus-enk-max','egw-tus-pro-min','egw-tus-pro-mid','egw-tus-pro-max','mgw-tus-enk-min','mgw-tus-enk-mid','mgw-tus-enk-max','mgw-tus-pro-min','mgw-tus-pro-mid','mgw-tus-pro-max'];
+const VARNAAM = {egw:'eengezinswoning', mgw:'meergezinswoning (appartement)', min:'klein', mid:'gemiddeld', max:'groot', enk:'losse woning', pro:'projectmatig'};
+const BIO_RE = /houtvezel|vlas|hennep|cellulose|\bstro(balen|isolatie)?\b|kurk|schapenwol|lisdodde|miscanthus|olifantsgras|zeegras|jute|\briet\b|biobased/i;
+
+/* ============ Hoeveelheidsbronnen (uit de Huismaten-Excel, of zelf ingevuld) ============ */
+const BRONNEN = [
+  {k:'gevelbruto',  naam:'Gevel bruto',                 eenh:'m²', kl:'#3f9a2c', uitleg:'Totaal gevels (Huismaten, bruto, excl. gedeelde muur)'},
+  {k:'gevelnetto',  naam:'Gevel dicht (netto)',         eenh:'m²', kl:'#3f9a2c', uitleg:'gevel bruto − ramen, deuren en panelen in de gevels'},
+  {k:'ramen',       naam:'Ramen gevels (kozijnmaat)',   eenh:'m²', kl:'#2f8fbf', uitleg:'alle ramen in de gevels, zoals gemeten (kozijnmaat)'},
+  {k:'ramenoud',    naam:'Ramen te verbeteren',         eenh:'m²', kl:'#2f8fbf', uitleg:'ramen met enkel, dubbel, HR, HR+ of onbekend glas en voorzetramen'},
+  {k:'glasenkel',   naam:'Glas: nu enkel glas',         eenh:'m²', kl:'#2f8fbf', uitleg:'ramen met enkel glas × glasaandeel'},
+  {k:'glasdubbel',  naam:'Glas: nu dubbel/HR/HR+',      eenh:'m²', kl:'#2f8fbf', uitleg:'ramen met dubbel, HR, HR+, voorzet- of onbekend glas × glasaandeel'},
+  {k:'glas',        naam:'Glas te verbeteren',          eenh:'m²', kl:'#2f8fbf', uitleg:'glas nu enkel + dubbel/HR/HR+ (te verbeteren ramen × glasaandeel)'},
+  {k:'dakramen',    naam:'Dakramen',                    eenh:'m²', kl:'#2f8fbf', uitleg:'dakramen (Velux e.d.) in de schuine daken'},
+  {k:'deur',        naam:'Buitendeuren ongeïsoleerd',   eenh:'m²', kl:'#7a5ba6', uitleg:'deuren zonder isolatie (zonder glas in de deur)'},
+  {k:'deuren',      naam:'Buitendeuren alle',           eenh:'m²', kl:'#7a5ba6', uitleg:'alle deuren (deurdeel)'},
+  {k:'panelen',     naam:'Panelen in de gevel',         eenh:'m²', kl:'#7a5ba6', uitleg:'dichte panelen in kozijnen'},
+  {k:'dakhellend',  naam:'Schuin dak (netto)',          eenh:'m²', kl:'#b3401f', uitleg:'Totaal schuine daken − dakramen'},
+  {k:'dakplat',     naam:'Plat dak (netto)',            eenh:'m²', kl:'#b3401f', uitleg:'Totaal platte daken − dakkoepels'},
+  {k:'vloer',       naam:'Vloer begane grond',          eenh:'m²', kl:'#1f1b27', uitleg:'Totaal vloeren (grond / kruipruimte)'},
+  {k:'vloerbuiten', naam:'Vloer boven buitenlucht',     eenh:'m²', kl:'#1f1b27', uitleg:'Totaal vloeren boven buitenlucht'},
+  {k:'zoldervloer', naam:'Zoldervloer',                 eenh:'m²', kl:'#1f1b27', uitleg:'Totaal zoldervloer (schil op de zoldervloer); anders zelf invullen'},
+  {k:'woonopp',     naam:'Woonoppervlak',               eenh:'m²', kl:'#1f1b27', uitleg:'Woonoppervlak pand (Huismaten)'},
+  {k:'pvh',         naam:'PV schuin dak (bruikbaar)',   eenh:'m²', kl:'#e3a21a', uitleg:'panelen op de schuine dakvlakken die niet naar het noorden liggen (70% benut)'},
+  {k:'pvp',         naam:'PV plat dak (bruikbaar)',     eenh:'m²', kl:'#e3a21a', uitleg:'panelen op het platte dak (50% benut)'},
+  {k:'woning',      naam:'Per woning',                  eenh:'woning', kl:'#9aa59f', uitleg:'1 woning'},
+  {k:'stuk',        naam:'Handmatig',                   eenh:'',   kl:'#9aa59f', uitleg:'zelf invullen in de regel'}];
+const BRON = Object.fromEntries(BRONNEN.map(b => [b.k, b]));
+
+/* ============ Standaard maatregelen (favorieten zoals in de Pand Analyse) ============ */
+const STD = [
+  {k:'spouw',       naam:'Spouwmuurisolatie',                       codes:['WB009a','WB009b','WB009c'], bron:'gevelnetto', btw:'iso'},
+  {k:'buitengevel', naam:'Gevelisolatie buitenzijde',               codes:['WB008b','WB224'], bron:'gevelnetto', btw:'iso'},
+  {k:'binnengevel', naam:'Gevelisolatie binnenzijde',               codes:['WB207'], bron:'gevelnetto', btw:'iso'},
+  {k:'dakbinnen',   naam:'Hellend dak – isolatie binnenzijde',      codes:['WB145','WB205'], bron:'dakhellend', btw:'iso'},
+  {k:'dakbuiten',   naam:'Hellend dak – isolatie buitenzijde',      codes:['WB413','WB004'], bron:'dakhellend', btw:'iso'},
+  {k:'platdak',     naam:'Plat dak – isolatie + nieuwe dakbedekking', codes:['WB206','WB211'], bron:'dakplat', btw:'iso'},
+  {k:'zolder',      naam:'Zoldervloerisolatie',                     codes:['WB021b','WB407','WB021a'], bron:'zoldervloer', btw:'iso'},
+  {k:'vloer',       naam:'Vloerisolatie',                           codes:['WB002g','WB002f'], bron:'vloer', btw:'iso'},
+  {k:'bodem',       naam:'Bodemisolatie',                           codes:['WB003b'], bron:'vloer', btw:'iso'},
+  {k:'hrpp',        naam:'HR++ glas i.p.v. dubbel glas',            codes:['WB019b'], bron:'glasdubbel', btw:'iso'},
+  {k:'hrppe',       naam:'HR++ glas i.p.v. enkel glas',             codes:['WB019a'], bron:'glasenkel', btw:'iso'},
+  {k:'triple',      naam:'Triple glas',                             codes:['WB147c'], bron:'glas', btw:'iso'},
+  {k:'kozijn',      naam:'Kozijnvervanging (nieuwe kozijnen + glas)', codes:['WB221','WB401','WB161b','WB254','WB220'], bron:'ramenoud', btw:'std'},
+  {k:'deur',        naam:'Isolerende buitendeur',                   codes:['WB020'], bron:'deur', btw:'std'},
+  {k:'pvh',         naam:'Zonnepanelen hellend dak',                codes:['WB419'], bron:'pvh', btw:'pv'},
+  {k:'pvp',         naam:'Zonnepanelen plat dak',                   codes:['WB406'], bron:'pvp', btw:'pv'},
+  {k:'luchtdicht',  naam:'Kierdichting / luchtdichtheid',           codes:['WB438a'], bron:'woning', btw:'iso'},
+  {k:'ketel',       naam:'Ketelvervanging (HR-107 combiketel)',     codes:['WB163','WB042b','WB042a','WB032b','WB032a','WB179'], bron:'woning', btw:'std'},
+  {k:'hybride',     naam:'Hybride warmtepomp',                      codes:['WB199'], bron:'woning', btw:'std'},
+  {k:'wp',          naam:'Volledige warmtepomp (lucht/water)',      codes:['WB149b'], bron:'woning', btw:'std'},
+  {k:'steiger',     naam:'Steiger / hoogwerker (eigen prijs)',      codes:[], bron:'gevelbruto', btw:'std', eigen:18, eenh:'m² gevel'}];
+
+/* ============ ISDE woningeigenaren 2026 (zelfde regels als de Pand Analyse) ============ */
+const ISDE = {spouw:{tarief:5.25,min:10,max:170,naam:'spouwmuurisolatie'}, gevel:{tarief:20.25,min:10,max:170,naam:'gevelisolatie'}, dak:{tarief:16.25,min:20,max:200,naam:'dakisolatie'},
+  zolder:{tarief:16.25,min:20,max:200,naam:'zoldervloerisolatie',groep:'dk'},
+  vloer:{tarief:5.5,min:20,max:130,naam:'vloerisolatie',groep:'vb'}, bodem:{tarief:3,min:20,max:130,naam:'bodemisolatie',groep:'vb'},
+  glas:{tarief:25,min:3,max:45,naam:'HR++/triple glas',groep:'gl'}, glasnk:{tarief:111,min:3,max:45,naam:'triple glas in nieuwe kozijnen',groep:'gl'}};
+const ISDE_RD_MIN = {spouw:1.1, gevel:3.5, dak:3.5, zolder:3.5, vloer:3.5, bodem:3.5};
+const ISDE_WP_MIN = 500;
+const rdUit = e => { const m = /Rd\s*=\s*([\d,]+)/i.exec(e||'') || /Rc\s*=\s*([\d,]+)/i.exec(e||''); return m ? parseFloat(m[1].replace(',','.')) : null; };
+const nlGetal = v => String(v).replace('.', ',');
+/* ISDE-categorie afleiden uit de RVO-omschrijving, zodat ook zelf gezochte maatregelen meetellen */
+function isdeCat(code){
+  const e = ((RVO_KK[code]||{}).e || '').toLowerCase();
+  if(!e) return null;
+  if(/spouw/.test(e)) return 'spouw';
+  if(/gevelisolatie/.test(e)) return 'gevel';
+  if(/zolderisolatie|zoldervloer/.test(e)) return 'zolder';
+  if(/dakisolatie/.test(e)) return 'dak';
+  if(/bodemisolatie/.test(e)) return 'bodem';
+  if(/vloerisolatie/.test(e)) return 'vloer';
+  if(/kozijn/.test(e) && /triple/.test(e)) return 'glasnk';
+  if(/kozijn/.test(e)) return 'glas';
+  if(/isolerende deur/.test(e)) return 'glas';
+  if(/(hr\+\+|triple)\s*glas/.test(e)) return 'glas';
+  if(/warmtepomp/.test(e)) return 'wp';
+  return null;
+}
+function isdeRdNiet(code){
+  const c = isdeCat(code), mn = ISDE_RD_MIN[c]; if(!mn) return null;
+  const v = rdUit((RVO_KK[code]||{}).e); return v!=null && v<mn ? `Rd ${nlGetal(v)} < ${nlGetal(mn)}` : null;
+}
+/* btw-soort voor een zelf toegevoegde maatregel */
+function btwSoort(code){
+  const m = RVO_KK[code] || {}, e = (m.e||'').toLowerCase();
+  if(/pv-panel|zonnepan/.test(e)) return 'pv';
+  if(/kozijn/.test(e)) return 'std';
+  if(/isolatie|glas|luchtdicht|kierdicht/.test(e)) return 'iso';
+  return 'std';
+}
+const btwFactor = (soort, arbeid) => soort==='pv' ? 1 : soort==='iso' ? arbeid*1.09 + (1-arbeid)*1.21 : 1.21;
+/* hoeveelheidsbron raden voor een zelf toegevoegde maatregel */
+function bronVoor(code){
+  const m = RVO_KK[code] || {}, e = (m.e||'').toLowerCase();
+  if(m.h !== 'm²') return m.h === 'won' ? 'woning' : 'stuk';
+  if(/spouw|gevel/.test(e)) return 'gevelnetto';
+  if(/zolder/.test(e)) return 'zoldervloer';
+  if(/plat dak/.test(e)) return 'dakplat';
+  if(/dak/.test(e)) return 'dakhellend';
+  if(/vloer|bodem|kruipruimte/.test(e)) return 'vloer';
+  if(/kozijn/.test(e)) return 'ramenoud';
+  if(/i\.p\.v\. enkel glas/.test(e)) return 'glasenkel';
+  if(/glas/.test(e)) return 'glasdubbel';
+  if(/deur/.test(e)) return 'deur';
+  if(/pv|zonnepan/.test(e)) return /plat/.test(e) ? 'pvp' : 'pvh';
+  return 'stuk';
+}
+
+/* ============ Opslag per project (op dit apparaat) ============ */
+const OPSLAG = 'raming_v1';
+const leegState = () => ({hm:null, hmNaam:'', hmTijd:'', bronEigen:{}, inst:{type:null, grootte:null, aanpak:'enk', btw:true, verlies:5, glasaandeel:80, bouwjaar:''},
+  std:{}, extra:[], isde:{}, isdeWp:{}});
+let ST = leegState();
+const projSleutel = () => (odProject && odProject.pad) || 'lokaal';
+function laadState(){
+  let alle = {}; try{ alle = JSON.parse(localStorage.getItem(OPSLAG)||'{}'); }catch(e){}
+  const s = alle[projSleutel()];
+  ST = Object.assign(leegState(), s || {});
+  ST.inst = Object.assign(leegState().inst, ST.inst || {});
+}
+function bewaar(){
+  let alle = {}; try{ alle = JSON.parse(localStorage.getItem(OPSLAG)||'{}'); }catch(e){}
+  alle[projSleutel()] = ST;
+  try{ localStorage.setItem(OPSLAG, JSON.stringify(alle)); }catch(e){ console.warn('opslaan mislukt', e); }
+}
+
+/* ============ Huismaten-Excel inlezen (werkblad "Output") ============ */
+const GEVELS = {voorgevel:'VG', achtergevel:'AG', linkergevel:'LG', rechtergevel:'RG'};
+function leesHuismaten(wb){
+  const ws = wb.Sheets['Output'];
+  if(!ws) throw new Error('Geen werkblad "Output" gevonden — is dit wel een Excel uit Huismaten?');
+  const rijen = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''});
+  const kopRe = /^(Project|Woonoppervlakte per bouwlaag|Controle|Invoer|Schil —|Ramen & deuren)/;
+  const num = v => typeof v === 'number' ? v : getal(v);
+  const d = {gevel:{}, gevelOrient:{}, ramen:[], dakvlakken:[], totalen:{}, info:{}, meldingen:[], woonopp:null, perimeter:null};
+  let kop = '';
+  rijen.slice(1).forEach(r => {
+    const a = String(r[0]||'').trim(), b = r[1], c = r[2], eenh = String(r[3]||'');
+    if(!a) return;
+    if(kopRe.test(a) && b==='' && c==='' && !eenh){ kop = a; return; }
+    if(/^Controle/.test(kop)){ d.meldingen.push(a); return; }
+    if(a === 'Woonoppervlak pand'){ d.woonopp = num(c); return; }
+    if(kop === 'Project' || kop === 'Invoer'){
+      if(/^Oriëntatie (\w+)/.test(a)){ const g = GEVELS[a.split(' ')[1]]; if(g) d.gevelOrient[g] = String(b); return; }
+      d.info[a] = b; return;
+    }
+    if(a === 'Perimeter P begane grondvloer'){ d.perimeter = num(b); return; }
+    // ramen/deuren/panelen per gevel of dakvlak: "Σ voorgevel: ramen dubbel glas", "Σ dakramen dakvlak voorgevel: ramen hr++-glas"
+    let m = /^Σ (dakramen dakvlak |dakkoepels plat dak )?(.+?): (ramen|deuren|panelen)\s*(.*)$/.exec(a);
+    if(m && num(c) != null){
+      const plek = m[1] ? (m[1].startsWith('dakramen') ? 'dakraam' : 'koepel') : 'gevel';
+      const g = GEVELS[(m[2]||'').toLowerCase()] || (plek==='koepel' ? 'PD' : '');
+      const rest = (m[4]||'').toLowerCase();
+      const glas = m[3] !== 'ramen' ? null : /enkel/.test(rest) ? 'e' : /hr\+\+/.test(rest) ? '++' : /triple/.test(rest) ? '+++' : /hr\+/.test(rest) ? 'Hr+' : /hr-glas/.test(rest) ? 'Hr' : /voorzet/.test(rest) ? 'Vz' : /dubbel/.test(rest) ? 'D' : '?';
+      d.ramen.push({plek, gevel:g, soort:m[3]==='ramen'?'raam':m[3]==='deuren'?'deur':'paneel', glas, iso:/geïsoleerd/.test(rest) && !/ongeïsoleerd/.test(rest), zon:/zonwering|screen|rolluik|scherm|knikarm/.test(rest), opp:num(c), label:a.replace(/^Σ /,'')});
+      return;
+    }
+    m = /^Σ (Voorgevel|Achtergevel|Linkergevel|Rechtergevel) \(([^)]*)\)/.exec(a);
+    if(m){ const g = GEVELS[m[1].toLowerCase()]; d.gevel[g] = num(c) || 0; const o = m[2].split(',').slice(1).join(',').trim(); if(o && !d.gevelOrient[g]) d.gevelOrient[g] = m[2]; return; }
+    if(/^Schil — schuine daken/.test(kop) && !a.startsWith('↳') && !a.startsWith('Σ') && num(b) != null && !/niet meegenomen/.test(a)){
+      const g = (/\((VG|AG|LG|RG)\)/.exec(a)||[])[1] || '';
+      d.dakvlakken.push({naam:a, gevel:g, opp:num(b)});
+      return;
+    }
+    if(/^Schil — totalen/.test(kop) && /^Totaal /.test(a)){ d.totalen[a] = num(c) || 0; return; }
+  });
+  if(!Object.keys(d.totalen).length && !Object.keys(d.gevel).length) throw new Error('In deze Excel staan geen schil-oppervlaktes van Huismaten.');
+  return d;
+}
+/* hoeveelheden afleiden uit de ingelezen gegevens */
+function richtingVan(g){
+  const t = (ST.hm && ST.hm.gevelOrient[g]) || '';
+  const m = /\b(NO|NW|ZO|ZW|N|O|Z|W)\b/.exec(t.split(',').slice(1).join(',') || '');
+  return m ? m[1] : null;
+}
+const PV_OPBR = {Z:950, ZO:910, ZW:910, O:820, W:820, plat:860};
+function pvVlakken(){
+  const h = ST.hm; if(!h) return [];
+  const pm2 = 1.93, uit = [];
+  h.dakvlakken.forEach((v,i) => {
+    const dir = richtingVan(v.gevel);
+    if(!dir || !(dir in PV_OPBR) || v.opp < 6) return;
+    const n = Math.floor(v.opp*0.7/pm2); if(n < 2) return;
+    const kwp = n*0.435; uit.push({nr:i+1, naam:v.naam, dir, opp:v.opp, n, m2:n*pm2, kwp, kwh:kwp*PV_OPBR[dir]});
+  });
+  const plat = hmBron().dakplat || 0;
+  if(plat >= 6){ const n = Math.floor(plat*0.5/pm2); if(n >= 2){ const kwp = n*0.435; uit.push({nr:'plat', naam:'Plat dak', dir:'plat', opp:plat, n, m2:n*pm2, kwp, kwh:kwp*PV_OPBR.plat}); } }
+  return uit;
+}
+function hmBron(){
+  const h = ST.hm, o = {};
+  if(!h) return o;
+  const T = h.totalen, som = f => h.ramen.filter(f).reduce((s,r) => s + (r.opp||0), 0);
+  const ga = (ST.inst.glasaandeel ?? 80) / 100;
+  const gevR = r => r.plek === 'gevel';
+  o.gevelbruto = T['Totaal gevels'] ?? Object.values(h.gevel).reduce((s,v) => s+v, 0);
+  o.ramen = som(r => gevR(r) && r.soort==='raam');
+  const deuren = som(r => gevR(r) && r.soort==='deur'), panelen = som(r => gevR(r) && r.soort==='paneel');
+  o.gevelnetto = Math.max(0, o.gevelbruto - o.ramen - deuren - panelen);
+  const enkel = som(r => gevR(r) && r.soort==='raam' && r.glas==='e');
+  const dubbel = som(r => gevR(r) && r.soort==='raam' && ['D','Hr','Hr+','Vz','?'].includes(r.glas));
+  o.ramenoud = enkel + dubbel;
+  o.glasenkel = enkel*ga; o.glasdubbel = dubbel*ga; o.glas = (enkel+dubbel)*ga;
+  o.dakramen = som(r => r.plek==='dakraam');
+  o.deur = som(r => gevR(r) && r.soort==='deur' && !r.iso); o.deuren = deuren; o.panelen = panelen;
+  o.dakhellend = Math.max(0, (T['Totaal schuine daken'] || 0) - o.dakramen);
+  o.dakplat = Math.max(0, (T['Totaal platte daken'] || 0) - som(r => r.plek==='koepel'));
+  o.vloer = T['Totaal vloeren'] || 0;
+  o.vloerbuiten = T['Totaal vloeren boven buitenlucht'] || 0;
+  o.zoldervloer = T['Totaal zoldervloer'] || 0;
+  o.woonopp = h.woonopp || 0;
+  o.pvh = 0; o.pvp = 0;
+  o.woning = 1; o.stuk = 0;
+  return o;
+}
+function pvBron(){
+  const pv = pvVlakken();
+  return {pvh: pv.filter(p => p.dir!=='plat').reduce((s,p) => s+p.m2, 0), pvp: pv.filter(p => p.dir==='plat').reduce((s,p) => s+p.m2, 0)};
+}
+/* uiteindelijke hoeveelheid per bron: eigen invoer gaat voor Huismaten */
+function bronWaarden(){
+  const auto = hmBron(); Object.assign(auto, ST.hm ? pvBron() : {});
+  auto.woning = 1; auto.stuk = 0;
+  const uit = {};
+  BRONNEN.forEach(b => { uit[b.k] = ST.bronEigen[b.k] != null ? ST.bronEigen[b.k] : (auto[b.k] || 0); });
+  return {uit, auto};
+}
+
+/* ============ Raming berekenen ============ */
+function variant(){
+  const h = ST.hm, wt = h ? String(h.info['Woningtype']||'') : '';
+  const autoType = /appartement|meergezins|portiek|galerij/i.test(wt) ? 'mgw' : 'egw';
+  const type = ST.inst.type || autoType, ag = h ? (h.woonopp||0) : (ST.bronEigen.woonopp||0);
+  const gr = ST.inst.grootte || (type==='egw' ? (ag && ag<100 ? 'min' : ag>160 ? 'max' : 'mid') : (ag && ag<60 ? 'min' : ag>90 ? 'max' : 'mid'));
+  return {type, gr, ag, sleutel:`${type}-tus-${ST.inst.aanpak}-${gr}`};
+}
+function rvoPrijs(code, sleutel){ const m = RVO_KK[code]; if(!m) return null; const i = RVO_VAR.indexOf(sleutel), x = m.v[i] || m.v[1] || m.v.find(Boolean); if(!x) return null; return {excl:x[0], arbeid:x[1], e:m.e, h:m.h}; }
+const eenhNaam = h => h === 'won' ? 'woning' : h;
+function regels(){
+  const vr = variant(), {uit:bw} = bronWaarden();
+  const maak = (r, extra) => {
+    const code = r.code, rp = code ? rvoPrijs(code, vr.sleutel) : null;
+    const excl = r.prijs != null ? r.prijs : (rp ? rp.excl : (r.eigen || 0));
+    const f = btwFactor(r.btw, rp ? rp.arbeid : 0), prijs = ST.inst.btw ? excl*f : excl;
+    const auto = bw[r.bron] || 0, hoev = r.hoev != null ? r.hoev : auto;
+    const eenh = rp ? eenhNaam(rp.h) : (r.eenh || BRON[r.bron]?.eenh || '');
+    const aan = !!r.aan && hoev > 0;
+    return Object.assign({}, r, extra, {code, omschr: rp ? rp.e : (code ? 'onbekende RVO-code (niet in de prijstabel)' : 'eigen prijs'), eenh, auto, hoev, excl, prijs, f,
+      eigenPrijs: r.prijs != null, totaal: hoev*prijs, aan, cat: code ? isdeCat(code) : null,
+      besteld: /m²/.test(eenh) && !/^pv/.test(r.bron) ? hoev*(1 + (ST.inst.verlies||0)/100) : null});
+  };
+  const std = STD.map(m => {
+    const s = ST.std[m.k] || {};
+    const code = s.alt && RVO_KK[s.alt] ? s.alt : (m.codes.includes(s.code) ? s.code : m.codes[0]);
+    return maak({k:m.k, naam:m.naam, codes:m.codes, code, bron:s.bron || m.bron, stdBron:m.bron, btw:m.btw, eigen:m.eigen, eenh:m.eenh,
+      hoev:s.hoev ?? null, prijs:s.prijs ?? null, aan:s.aan}, {std:true, alt:s.alt && RVO_KK[s.alt] ? s.alt : null});
+  });
+  const extra = ST.extra.map(x => maak({k:x.id, naam:x.naam, codes:[], code:x.code, bron:x.bron, btw:btwSoort(x.code), hoev:x.hoev ?? null, prijs:x.prijs ?? null, aan:x.aan}, {std:false}));
+  const alle = std.concat(extra), sel = alle.filter(r => r.aan);
+  const totaal = sel.reduce((s,r) => s + r.totaal, 0);
+  return {vr, alle, std, extra, sel, totaal, isde:isdeBereken(alle), bw};
+}
+function isdeBereken(alle){
+  const bj = getal(ST.inst.bouwjaar), uit = {}, meld = [];
+  const isAan = r => r.aan && r.cat && ST.isde[r.k] !== false;
+  if(bj && bj >= 2019){ alle.forEach(r => { if(r.cat) uit[r.k] = {ok:false, reden:'bouwjaar '+bj+' (ISDE alleen vóór 2019)'}; }); meld.push('Bouwjaar '+bj+': geen ISDE (alleen woningen met bouwjaar vóór 2019).'); return {uit, totaal:0, dubbel:false, meld}; }
+  const act = alle.filter(isAan);
+  const perCat = {}; act.forEach(r => { if(r.cat==='wp' || isdeRdNiet(r.code)) return; (perCat[r.cat] = perCat[r.cat] || []).push(r); });
+  const groepM2 = g => Object.entries(perCat).filter(([c]) => ISDE[c].groep===g).reduce((s,[,rs]) => s + rs.reduce((t,r) => t + r.hoev, 0), 0);
+  const isoCats = new Set();
+  act.forEach(r => {
+    const c = r.cat;
+    if(c==='wp'){ uit[r.k] = {ok:true, bedrag:ST.isdeWp[r.k] ?? ISDE_WP_MIN, wp:true}; return; }
+    const rd = isdeRdNiet(r.code); if(rd){ uit[r.k] = {ok:false, reden:'isolatiewaarde '+rd}; return; }
+    const d = ISDE[c]; if(!d) return;
+    const catM2 = perCat[c].reduce((t,x) => t + x.hoev, 0), minM2 = d.groep ? groepM2(d.groep) : catM2;
+    if(minM2 < d.min){ uit[r.k] = {ok:false, reden:`minder dan ${d.min} m²`}; return; }
+    const totM2 = d.groep==='gl' ? groepM2('gl') : catM2, m2 = Math.min(totM2, d.max) * (r.hoev/(totM2||1));
+    if(totM2 > d.max && d.groep==='gl' && !meld.some(x => /45 m²/.test(x))) meld.push('Glas, kozijnen en deuren samen meer dan 45 m²: ISDE geldt voor maximaal 45 m² (naar rato verdeeld).');
+    uit[r.k] = {ok:true, m2, tarief:d.tarief, basis:m2*d.tarief, afgetopt:totM2 > d.max}; isoCats.add(d.groep||c);
+  });
+  alle.filter(r => r.cat && !uit[r.k]).forEach(r => { uit[r.k] = {ok:null}; });
+  const wp = act.some(r => r.cat==='wp');
+  const glasR = act.filter(r => r.cat==='glas' && !/kozijn|deur/i.test(r.omschr)), kozR = act.filter(r => /kozijn/i.test(r.omschr));
+  if(glasR.length && kozR.length) meld.push('Let op: zowel los glas als kozijnvervanging aangevinkt — bij nieuwe kozijnen zit het glas er al in; vink er één uit als het om dezelfde ramen gaat.');
+  const dubbel = isoCats.size >= 2 || (isoCats.size >= 1 && wp);
+  let totaal = 0; Object.values(uit).forEach(u => { if(!u.ok) return; if(!u.wp) u.bedrag = u.basis*(dubbel?2:1); totaal += u.bedrag; });
+  if(dubbel) meld.push(isoCats.size >= 2 ? `${isoCats.size} isolatiemaatregelen → ISDE-bedragen voor isolatie verdubbeld (uitvoeren binnen 24 maanden na elkaar).` : 'Isolatie gecombineerd met een warmtepomp → ISDE-bedrag voor isolatie verdubbeld (binnen 24 maanden).');
+  else if(isoCats.size === 1) meld.push('Tip: voer een 2e isolatiemaatregel of een warmtepomp uit binnen 24 maanden, dan verdubbelt het ISDE-bedrag voor isolatie.');
+  if(variant().type === 'mgw') meld.push('Appartement/meergezinspand: subsidie voor gemeenschappelijke delen (dak, gevel) loopt via de VvE (ISDE VvE / SVVE), niet via de bewoner.');
+  if(wp) meld.push('Warmtepomp: bedrag hangt af van het type (meldcodelijst RVO), minimaal € 500 — vul het bedrag van de meldcodelijst in.');
+  if(!bj) meld.push('Bouwjaar niet ingevuld: ISDE berekend alsof de woning vóór 2019 is gebouwd.');
+  return {uit, totaal, dubbel, meld};
+}
+
+/* ============ Scherm: hoeveelheden ============ */
+function renderHv(){
+  const h = ST.hm, {uit, auto} = bronWaarden();
+  $('hm-info').innerHTML = h
+    ? `✅ Ingelezen: <b>${esc(ST.hmNaam)}</b>${ST.hmTijd ? ' <span class="klein">('+esc(ST.hmTijd)+')</span>' : ''}${h.info['Adres woning'] ? ' · '+esc(h.info['Adres woning']) : ''}${h.info['Woningtype'] ? ' · '+esc(h.info['Woningtype']) : ''}${h.woonopp ? ' · woonoppervlak '+fmt(h.woonopp,1)+' m²' : ''}`
+      + (h.meldingen.length ? `<div class="melding let">Huismaten meldt: ${h.meldingen.map(esc).join(' · ')}</div>` : '')
+    : '<span class="klein">Nog geen Huismaten-Excel ingelezen. Je kunt de hoeveelheden hieronder ook zelf invullen.</span>';
+  const toon = BRONNEN.filter(b => !['woning','stuk'].includes(b.k));
+  let html = `<div class="hv">${toon.map(b => {
+    const eigen = ST.bronEigen[b.k] != null;
+    return `<label class="${eigen?'eigen':''}" title="${esc(b.uitleg)}"><span><span class="kl" style="background:${b.kl}"></span>${esc(b.naam)}${eigen ? ` <a href="#" data-bronreset="${b.k}" title="terug naar ${fmt(auto[b.k]||0,1)} (Huismaten)">↺</a>` : ''}</span>
+      <span><input type="number" step="0.1" min="0" data-bron="${b.k}" value="${Math.round((uit[b.k]||0)*10)/10}"> ${b.eenh}</span></label>`;
+  }).join('')}</div>
+  <details class="uitleg"><summary>Hoe komen deze getallen tot stand?</summary><ul>${toon.map(b => `<li><b>${esc(b.naam)}</b>: ${esc(b.uitleg)}</li>`).join('')}
+    <li>Glasaandeel (instelling hieronder): het deel van de kozijnmaat dat glas is; RVO rekent HR++/triple glas per m² glas.</li>
+    <li>Oranje kader = zelf aangepast; ↺ zet hem terug naar de waarde uit Huismaten.</li></ul></details>`;
+  if(h && h.ramen.length){
+    const GN = {VG:'voorgevel', AG:'achtergevel', LG:'linkergevel', RG:'rechtergevel', PD:'plat dak'};
+    html += `<details class="uitleg"><summary>Ramen, deuren en panelen uit Huismaten (${h.ramen.length} groepen)</summary><table class="ramen-tab"><tr><th>Plek</th><th>Soort</th><th>m²</th></tr>${h.ramen.map(r => `<tr><td>${esc((r.plek==='dakraam'?'dakraam ':'')+(GN[r.gevel]||r.gevel))}</td><td>${esc(r.label.split(': ').slice(1).join(': '))}</td><td class="g">${fmt(r.opp,2)}</td></tr>`).join('')}</table></details>`;
+  }
+  $('hm-hv').innerHTML = html;
+  $('hm-hv').querySelectorAll('[data-bron]').forEach(i => i.onchange = () => { const v = getal(i.value); if(v == null) delete ST.bronEigen[i.dataset.bron]; else ST.bronEigen[i.dataset.bron] = v; wijzig(); });
+  $('hm-hv').querySelectorAll('[data-bronreset]').forEach(a => a.onclick = e => { e.preventDefault(); delete ST.bronEigen[a.dataset.bronreset]; wijzig(); });
+}
+
+/* ============ Scherm: instellingen ============ */
+function renderInst(){
+  const vr = variant(), I = ST.inst;
+  const sel = (id, opties, w) => `<select id="${id}">${opties.map(([v,t]) => `<option value="${v}"${v===w?' selected':''}>${t}</option>`).join('')}</select>`;
+  $('ram-inst').innerHTML = `<div class="inst">
+    <label>Woningtype ${sel('in-type', [['egw',VARNAAM.egw],['mgw',VARNAAM.mgw]], vr.type)}</label>
+    <label>Grootte ${sel('in-gr', [['min',VARNAAM.min],['mid',VARNAAM.mid],['max',VARNAAM.max]], vr.gr)}${vr.ag ? ` <span class="klein">(woonopp. ${fmt(vr.ag,0)} m²)</span>` : ''}</label>
+    <label>Aanpak ${sel('in-aanpak', [['enk',VARNAAM.enk],['pro',VARNAAM.pro]], I.aanpak)}</label>
+    <label><input type="checkbox" id="in-btw"${I.btw?' checked':''}> incl. btw</label>
+    <label>Snijverlies <input type="number" id="in-verlies" min="0" max="30" step="1" value="${I.verlies}"> %</label>
+    <label title="Deel van de kozijnmaat dat glas is">Glasaandeel <input type="number" id="in-glas" min="30" max="100" step="1" value="${I.glasaandeel}"> %</label>
+    <label title="Voor de ISDE-check: alleen woningen gebouwd vóór 2019">Bouwjaar <input type="number" id="in-bj" min="1500" max="2100" step="1" value="${esc(I.bouwjaar)}" placeholder="bv. 1955"></label>
+  </div><p class="klein" style="margin:8px 0 0">RVO-variant: <b>${esc(vr.sleutel)}</b>${ST.inst.type||ST.inst.grootte ? '' : ' (automatisch gekozen uit woningtype en woonoppervlak; aan te passen)'}.</p>`;
+  $('in-type').onchange = e => { ST.inst.type = e.target.value; wijzig(); };
+  $('in-gr').onchange = e => { ST.inst.grootte = e.target.value; wijzig(); };
+  $('in-aanpak').onchange = e => { ST.inst.aanpak = e.target.value; wijzig(); };
+  $('in-btw').onchange = e => { ST.inst.btw = e.target.checked; wijzig(); };
+  [['in-verlies','verlies'],['in-glas','glasaandeel']].forEach(([id,k]) => $(id).onchange = () => { const v = getal($(id).value); if(v != null){ ST.inst[k] = v; } wijzig(); });
+  $('in-bj').onchange = () => { ST.inst.bouwjaar = $('in-bj').value.trim(); wijzig(); };
+}
+
+/* ============ Scherm: maatregelen ============ */
+const GROEP_VAN = k => ({spouw:'Gevel',buitengevel:'Gevel',binnengevel:'Gevel',dakbinnen:'Dak',dakbuiten:'Dak',platdak:'Dak',zolder:'Vloeren',vloer:'Vloeren',bodem:'Vloeren',
+  hrpp:'Ramen en deuren',hrppe:'Ramen en deuren',triple:'Ramen en deuren',kozijn:'Ramen en deuren',deur:'Ramen en deuren',pvh:'Opwekking',pvp:'Opwekking',
+  luchtdicht:'Installaties en overig',ketel:'Installaties en overig',hybride:'Installaties en overig',wp:'Installaties en overig',steiger:'Installaties en overig'})[k];
+function isdeCel(x, u){
+  if(!x.cat) return '<span class="klein">geen ISDE</span>';
+  const vink = `<label style="display:flex;gap:4px;align-items:center;font-size:.75rem"><input type="checkbox" data-isde="${x.k}"${ST.isde[x.k]!==false?' checked':''}> ISDE</label>`;
+  if(!x.aan || !u || u.ok===null) return vink;
+  if(!u.ok) return vink + `<small class="isde-nee">✖ ${esc(u.reden)}</small>`;
+  if(u.wp) return vink + `<span class="isde-ja">€ <input type="number" data-isdewp="${x.k}" step="25" min="0" value="${Math.round(u.bedrag)}"></span><small>meldcodelijst, min. € 500</small>`;
+  return vink + `<span class="isde-ja">✔ ${eur(u.bedrag)}</span><small>${fmt(u.m2,1)} m² × € ${fmt(u.tarief,2)}${u.afgetopt?' (max)':''}</small>`;
+}
+function bronSelect(x){
+  return `<select class="bron" data-bronsel="${x.k}" title="Waar komt de hoeveelheid vandaan?">${BRONNEN.map(b => `<option value="${b.k}"${b.k===x.bron?' selected':''}>${esc(b.naam)}</option>`).join('')}</select>`;
+}
+function rijHtml(x, r){
+  const codeDeel = x.std && x.alt ? `<small class="ram-alt">⇄ ander materiaal: ${esc(x.code)} · ${esc(x.omschr)} <a href="#" data-altreset="${x.k}">↺ favoriet</a></small>`
+    : x.std && x.codes.length > 1 ? `<select data-code="${x.k}">${x.codes.map(c => `<option value="${c}"${c===x.code?' selected':''}>${c} · ${esc((RVO_KK[c]||{}).e||'')}</option>`).join('')}</select>`
+    : `<small>${x.code ? esc(x.code)+' · ' : ''}${esc(x.omschr)}${x.code && BIO_RE.test(x.omschr) ? ' 🌱' : ''}</small>`;
+  const alt = x.code || x.codes.length ? `<a href="#" data-alt="${x.k}" title="Ander RVO-materiaal kiezen voor deze regel">⇄ ander materiaal</a>` : '';
+  const hReset = x.hoev != null && (x.std ? ST.std[x.k]?.hoev != null : ST.extra.find(e => e.id===x.k)?.hoev != null);
+  return `<tr class="${x.aan?'aan':''}"><td><input type="checkbox" data-aan="${x.k}"${x.aan || (x.std ? ST.std[x.k]?.aan : ST.extra.find(e=>e.id===x.k)?.aan) ? ' checked':''}></td>
+    <td><b>${esc(x.naam)}</b>${codeDeel}${alt}</td>
+    <td><input type="number" step="0.1" min="0" data-h="${x.k}" value="${Math.round(x.hoev*10)/10}"> ${esc(x.eenh)}${hReset ? ` <a href="#" data-hreset="${x.k}" title="terug naar ${fmt(x.auto,1)}">↺</a>` : ''}${bronSelect(x)}${x.besteld!=null && x.aan ? `<small>bestellen ± ${fmt(x.besteld,1)} ${esc(x.eenh)}</small>` : ''}</td>
+    <td>€ <input type="number" step="0.01" min="0" data-p="${x.k}" value="${Math.round(x.prijs*100)/100}">${x.eigenPrijs ? ` <a href="#" data-preset="${x.k}">↺</a><small>eigen prijs</small>` : ''}</td>
+    <td class="m2">${x.aan ? eur(x.totaal) : '<span class="klein">–</span>'}</td>
+    <td>${isdeCel(x, r.isde.uit[x.k])}</td>
+    <td>${x.std ? '' : `<button class="wis" type="button" data-wis="${x.k}" title="Regel verwijderen">✕</button>`}</td></tr>`;
+}
+function renderRaming(){
+  if(!KK_META){ $('ram-bron').textContent = KK_FOUT ? '⚠ Prijstabel ('+KK_BESTAND+') kon niet worden geladen. Herlaad de pagina.' : 'Prijstabel laden…'; $('ram-tabel').innerHTML = ''; return; }
+  const r = regels();
+  $('ram-bron').innerHTML = `Prijzen: <b>RVO-kostenkentallen woningbouw</b> (prijspeil ${esc(kkPeil())}${KK_META.opgehaald ? ', gecontroleerd '+new Date(KK_META.opgehaald).toLocaleDateString('nl-NL') : ''}, ${Object.keys(RVO_KK).length} maatregelen) <a href="${KK_CONTROLE}" target="_blank" rel="noopener">🔄 Prijzen controleren</a>${ST.inst.btw ? ', omgerekend naar incl. btw (isolatie: arbeid 9%, materiaal 21%; zonnepanelen 0%; overig 21%)' : ', excl. btw'}.`;
+  const groepen = [];
+  r.std.forEach(x => { const g = GROEP_VAN(x.k); let gr = groepen.find(q => q.naam===g); if(!gr) groepen.push(gr = {naam:g, rijen:[]}); gr.rijen.push(x); });
+  if(r.extra.length) groepen.push({naam:'Zelf toegevoegd (zoekfunctie)', rijen:r.extra});
+  $('ram-tabel').innerHTML = `<table class="ram-tab"><thead><tr><th></th><th>Maatregel (RVO-variant)</th><th>Hoeveelheid</th><th>Prijs p/eenh.</th><th>Totaal</th><th>ISDE</th><th></th></tr></thead><tbody>
+    ${groepen.map(g => `<tr class="groep"><td colspan="7">${esc(g.naam)}</td></tr>` + g.rijen.map(x => rijHtml(x, r)).join('')).join('')}
+    <tr class="tot"><td></td><td colspan="3">Totaal geselecteerde maatregelen (${ST.inst.btw?'incl.':'excl.'} btw, indicatief)</td><td class="m2">${eur(r.totaal)}</td><td colspan="2"></td></tr>
+    <tr class="isde-tot"><td></td><td colspan="3">ISDE-subsidie (indicatie)${r.isde.dubbel ? ' · ×2 verdubbeld' : ''}</td><td class="m2">− ${eur(r.isde.totaal)}</td><td colspan="2"></td></tr>
+    <tr class="tot"><td></td><td colspan="3">Netto investering na ISDE</td><td class="m2">${eur(r.totaal - r.isde.totaal)}</td><td colspan="2"></td></tr></tbody></table>`;
+  $('ram-isde').innerHTML = `<div class="isde-box"><b>ISDE – waar heb je recht op?</b><ul>${r.isde.meld.map(m => `<li>${esc(m)}</li>`).join('')}<li>Bedragen ISDE woningeigenaren 2026 (uitvoering 2025 of later): spouw € 5,25 · gevel € 20,25 · dak € 16,25 · vloer € 5,50 · bodem € 3 per m²; HR++/triple glas € 25 en triple in nieuwe kozijnen € 111 per m² (glas samen min. 3, max. 45 m²). Isolatie: Rd ≥ 3,5 (spouw ≥ 1,1), uitvoering door een bedrijf, aanvragen binnen 24 maanden. Zonnepanelen en kierdichting: geen ISDE. Biobased-bonus niet meegerekend.</li></ul></div>`;
+  const T = $('ram-tabel');
+  const regel = k => ST.std[k] = ST.std[k] || {};
+  const zet = (k, veld, waarde) => { if(STD.some(m => m.k===k)){ const s = regel(k); if(waarde==null) delete s[veld]; else s[veld] = waarde; } else { const e = ST.extra.find(q => q.id===k); if(e){ if(waarde==null) delete e[veld]; else e[veld] = waarde; } } };
+  T.querySelectorAll('[data-aan]').forEach(c => c.onchange = () => { zet(c.dataset.aan, 'aan', c.checked); wijzig(); });
+  T.querySelectorAll('[data-code]').forEach(c => c.onchange = () => { zet(c.dataset.code, 'code', c.value); wijzig(); });
+  T.querySelectorAll('[data-h]').forEach(c => c.onchange = () => { zet(c.dataset.h, 'hoev', getal(c.value)); wijzig(); });
+  T.querySelectorAll('[data-hreset]').forEach(a => a.onclick = e => { e.preventDefault(); zet(a.dataset.hreset, 'hoev', null); wijzig(); });
+  T.querySelectorAll('[data-bronsel]').forEach(c => c.onchange = () => { zet(c.dataset.bronsel, 'bron', c.value); zet(c.dataset.bronsel, 'hoev', null); wijzig(); });
+  T.querySelectorAll('[data-p]').forEach(c => c.onchange = () => { const v = getal(c.value), x = r.alle.find(q => q.k===c.dataset.p); if(v != null) zet(x.k, 'prijs', ST.inst.btw ? v/x.f : v); wijzig(); });
+  T.querySelectorAll('[data-preset]').forEach(a => a.onclick = e => { e.preventDefault(); zet(a.dataset.preset, 'prijs', null); wijzig(); });
+  T.querySelectorAll('[data-altreset]').forEach(a => a.onclick = e => { e.preventDefault(); zet(a.dataset.altreset, 'alt', null); zet(a.dataset.altreset, 'prijs', null); wijzig(); });
+  T.querySelectorAll('[data-alt]').forEach(a => a.onclick = e => { e.preventDefault(); openZoek({vervang:r.alle.find(q => q.k===a.dataset.alt)}); });
+  T.querySelectorAll('[data-wis]').forEach(b => b.onclick = () => { ST.extra = ST.extra.filter(q => q.id !== b.dataset.wis); delete ST.isde[b.dataset.wis]; wijzig(); });
+  T.querySelectorAll('[data-isde]').forEach(c => c.onchange = () => { ST.isde[c.dataset.isde] = c.checked; wijzig(); });
+  T.querySelectorAll('[data-isdewp]').forEach(c => c.onchange = () => { const v = getal(c.value); if(v != null) ST.isdeWp[c.dataset.isdewp] = v; wijzig(); });
+  renderPv();
+}
+function renderPv(){
+  const pv = pvVlakken();
+  if(!ST.hm){ $('pv-kaart').hidden = true; return; }
+  $('pv-kaart').hidden = false;
+  const kl = d => d==='plat' ? '#9aa59f' : (window.VI_RICHTING ? VI_RICHTING.kleur(d) : '#e3a21a');
+  if(!pv.length){ $('ram-pv').innerHTML = `<p class="klein">Geen geschikt dakvlak gevonden${Object.keys(ST.hm.gevelOrient).length ? ' (noordelijk of te klein)' : ' — in Huismaten is geen oriëntatie van de gevels bekend; vul de PV-hoeveelheden dan zelf in bij stap 1'}.</p>`; return; }
+  $('ram-pv').innerHTML = `<table class="ram-tab"><thead><tr><th>Dakvlak</th><th>Oriëntatie</th><th>Dakvlak m²</th><th>Panelen</th><th>m² panelen</th><th>kWp</th><th>kWh/jaar</th></tr></thead><tbody>
+    ${pv.map(p => `<tr><td>${esc(p.naam)}</td><td><span class="bag-pill" style="background:${kl(p.dir)}">${p.dir}</span></td><td>${fmt(p.opp,1)}</td><td>${p.n}</td><td>${fmt(p.m2,1)}</td><td>${fmt(p.kwp,2)}</td><td>${fmt(p.kwh,0)}</td></tr>`).join('')}
+    <tr class="tot"><td colspan="3">Totaal</td><td>${pv.reduce((s,p)=>s+p.n,0)}</td><td>${fmt(pv.reduce((s,p)=>s+p.m2,0),1)}</td><td>${fmt(pv.reduce((s,p)=>s+p.kwp,0),2)}</td><td>${fmt(pv.reduce((s,p)=>s+p.kwh,0),0)}</td></tr></tbody></table>
+    <p class="klein">Panelen van 435 Wp (1,93 m²); 70% van een schuin en 50% van een plat dakvlak benut; noord-dakvlakken niet meegeteld; opbrengst indicatief. Oriëntatie uit Huismaten (projectgegevens).</p>`;
+}
+
+/* ============ Zoekfunctie: alle RVO-maatregelen ============ */
+function zoekWoorden(q){ return String(q||'').toLowerCase().replace(/,/g,'.').split(/\s+/).filter(Boolean); }
+function zoekTekst(c, m){ return (c + ' ' + m.e).toLowerCase().replace(/,/g,'.'); }
+function markeer(tekst, woorden){
+  let t = esc(tekst);
+  woorden.filter(w => w.length > 1).forEach(w => { const re = new RegExp('(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\\\./g,'[.,]') + ')', 'gi'); t = t.replace(re, '<mark>$1</mark>'); });
+  return t;
+}
+function openZoek(opt = {}){
+  if(!KK_META){ alert('De prijstabel is nog niet geladen.'); return; }
+  const vervang = opt.vervang || null, vr = variant();
+  const eenhVast = vervang && vervang.code ? (RVO_KK[vervang.code]||{}).h : null;
+  const startGroep = vervang && vervang.code ? (RVO_KK[vervang.code]||{}).groep : '';
+  const st = {q:'', groep:startGroep || '', bio:false, isde:false};
+  const prijsVan = c => { const p = rvoPrijs(c, vr.sleutel); if(!p) return null; return ST.inst.btw ? p.excl*btwFactor(vervang ? vervang.btw : btwSoort(c), p.arbeid) : p.excl; };
+  const over = document.createElement('div'); over.className = 'zk-over';
+  over.innerHTML = `<div class="zk-dlg" role="dialog" aria-modal="true"><div class="zk-kop">
+    <h3>${vervang ? 'Ander materiaal voor: ' + esc(vervang.naam) : 'Materiaal / maatregel zoeken in de RVO-kostenkentallen'}</h3>
+    <div class="zk-filter"><input type="search" id="zk-q" placeholder="bv. houtvezel dak, Rc=4.7, kozijn triple, WB145…" autocomplete="off">
+      <label>Hoofdgroep <select id="zk-g"><option value="">alle</option>${KK_META.groepen.map(g => `<option value="${esc(g.nr)}"${g.nr===st.groep?' selected':''}>${esc(g.nr)} · ${esc(g.naam.toLowerCase())}</option>`).join('')}</select></label>
+      <label><input type="checkbox" id="zk-bio"> 🌱 alleen biobased</label>
+      <label><input type="checkbox" id="zk-isde"> alleen ISDE-waardig</label></div>
+    <div class="klein" style="margin-top:6px">Alle woorden moeten voorkomen in code of omschrijving · prijs per eenheid ${ST.inst.btw?'incl.':'excl.'} btw, variant ${esc(vr.sleutel)}${eenhVast ? ' · alleen maatregelen per <b>'+esc(eenhNaam(eenhVast))+'</b> (zelfde eenheid als deze regel)' : ''}</div></div>
+    <div class="zk-lijst" id="zk-lijst"></div>
+    <div class="zk-voet"><span class="klein" id="zk-n"></span><button type="button" id="zk-sluit">Sluiten</button></div></div>`;
+  const sluit = () => { over.remove(); document.removeEventListener('keydown', escK); };
+  const escK = e => { if(e.key === 'Escape') sluit(); };
+  const kies = c => {
+    if(vervang){
+      if(vervang.std){ const s = ST.std[vervang.k] = ST.std[vervang.k] || {}; if(vervang.codes.includes(c)){ delete s.alt; s.code = c; } else s.alt = c; delete s.prijs; }
+      else { const e = ST.extra.find(q => q.id === vervang.k); if(e){ e.code = c; e.naam = kortNaam(c); delete e.prijs; } }
+      sluit(); wijzig(); return;
+    }
+    ST.extra.push({id:'x' + Date.now().toString(36), code:c, naam:kortNaam(c), bron:bronVoor(c), aan:true});
+    toonMelding('ok', `➕ ${c} toegevoegd aan de raming (onder "Zelf toegevoegd").`, 'zk-n'); wijzig();
+    const b = over.querySelector(`[data-kies="${c}"]`); if(b){ b.textContent = '✓ toegevoegd'; b.disabled = true; }
+  };
+  const teken = () => {
+    const w = zoekWoorden(st.q), rij = []; let n = 0, getoond = 0;
+    KK_META.groepen.forEach(g => {
+      if(st.groep && g.nr !== st.groep) return; let kopG = false;
+      g.subgroepen.forEach(sg => {
+        const items = Object.entries(RVO_KK).filter(([c,m]) => m.groep===g.nr && m.sub===sg.nr && (!st.bio || BIO_RE.test(m.e)) && (!w.length || w.every(x => zoekTekst(c,m).includes(x)))
+          && (!st.isde || (isdeCat(c) && !isdeRdNiet(c))));
+        if(!items.length) return;
+        n += items.length;
+        if(getoond > 250) return;
+        if(!kopG){ rij.push(`<tr class="og"><td colspan="4">${esc(g.nr)} · ${esc(g.naam)}</td></tr>`); kopG = true; }
+        rij.push(`<tr class="sg"><td colspan="4">${esc(sg.nr)} · ${esc(sg.naam)}</td></tr>`);
+        items.forEach(([c,m]) => {
+          getoond++;
+          const p = prijsVan(c), zelfde = !eenhVast || m.h === eenhVast, cat = isdeCat(c), rd = cat && cat!=='wp' ? isdeRdNiet(c) : null;
+          const isde = !cat ? '' : cat==='wp' ? '<small class="ja">ISDE: warmtepomp (meldcodelijst)</small>' : rd ? `<small class="nee">✖ ISDE: ${esc(rd)}</small>` : '<small class="ja">✔ ISDE-isolatiewaarde</small>';
+          const huidig = vervang && c === vervang.code, alToegevoegd = !vervang && ST.extra.some(e => e.code === c);
+          rij.push(`<tr class="${huidig?'huidig':''}"><td style="white-space:nowrap"><b>${markeer(c,w)}</b>${BIO_RE.test(m.e)?' 🌱':''}</td>
+            <td>${markeer(m.e,w)}${isde}${zelfde ? '' : `<small class="nee">andere eenheid (${esc(eenhNaam(m.h))}) dan deze regel</small>`}</td>
+            <td class="p">${p!=null ? '€ '+fmt(p,2)+' / '+esc(eenhNaam(m.h)) : '–'}</td>
+            <td>${huidig ? '<b>gekozen</b>' : `<button type="button" data-kies="${esc(c)}"${zelfde && p!=null && !alToegevoegd ? '' : ' disabled'}>${alToegevoegd ? '✓ toegevoegd' : vervang ? 'Kies' : '+ Toevoegen'}</button>`}</td></tr>`);
+        });
+      });
+    });
+    over.querySelector('#zk-lijst').innerHTML = n ? `<table>${rij.join('')}</table>${getoond > 250 ? '<p class="klein" style="padding:8px">Meer resultaten — zoek specifieker om alles te zien.</p>' : ''}` : '<p class="klein" style="padding:12px 16px">Niets gevonden met deze filters.</p>';
+    over.querySelector('#zk-n').textContent = n + ' maatregel' + (n===1?'':'en') + ' gevonden';
+    over.querySelectorAll('[data-kies]').forEach(b => b.onclick = () => kies(b.dataset.kies));
+  };
+  over.onclick = e => { if(e.target === over) sluit(); };
+  document.addEventListener('keydown', escK);
+  document.body.appendChild(over);
+  over.querySelector('#zk-sluit').onclick = sluit;
+  let tm = null; over.querySelector('#zk-q').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { st.q = e.target.value.trim(); teken(); }, 120); };
+  over.querySelector('#zk-g').onchange = e => { st.groep = e.target.value; teken(); };
+  over.querySelector('#zk-bio').onchange = e => { st.bio = e.target.checked; teken(); };
+  over.querySelector('#zk-isde').onchange = e => { st.isde = e.target.checked; teken(); };
+  teken(); over.querySelector('#zk-q').focus();
+}
+/* korte regelnaam uit de RVO-omschrijving: het deel vóór de eerste dubbele punt, met Rc */
+function kortNaam(c){ const e = (RVO_KK[c]||{}).e || c; const k = e.split(':')[0].trim(); return k.length > 70 ? k.slice(0,70)+'…' : k; }
+
+/* ============ Alles opnieuw tekenen ============ */
+function wijzig(){ bewaar(); renderAlles(); }
+function renderAlles(){ renderHv(); renderInst(); renderRaming(); }
+
+/* ============ Huismaten-Excel laden: bestand / slepen / OneDrive ============ */
+async function laadExcelBuffer(buf, naam, tijd){
+  if(!window.XLSX) throw new Error('Excel-bibliotheek niet geladen (geen internet?). Herlaad de pagina.');
+  const wb = XLSX.read(buf, {type:'array'});
+  const d = leesHuismaten(wb);
+  ST.hm = d; ST.hmNaam = naam; ST.hmTijd = tijd || new Date().toLocaleString('nl-NL', {dateStyle:'short', timeStyle:'short'});
+  // nieuwe maten: eigen overschrijvingen van de bronnen loslaten, maatregelkeuzes houden
+  ST.bronEigen = {};
+  wijzig();
+  toonMelding('ok', `✅ ${naam} ingelezen.`, 'hm-info-m');
+}
+function toonMelding(soort, tekst, doel){
+  let el = $(doel);
+  if(!el){ el = document.createElement('div'); el.id = doel; $('hm-info').after(el); }
+  el.innerHTML = `<div class="melding ${soort}">${esc(tekst)}</div>`;
+}
+$('hm-kies').onclick = () => $('hm-file').click();
+$('hm-file').onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{ await laadExcelBuffer(await f.arrayBuffer(), f.name, new Date(f.lastModified).toLocaleString('nl-NL', {dateStyle:'short', timeStyle:'short'})); }
+  catch(err){ toonMelding('fout', '❌ ' + (err.message||err), 'hm-info-m'); }
+  e.target.value = '';
+};
+const sleep = $('hm-sleep');
+['dragenter','dragover'].forEach(t => sleep.addEventListener(t, e => { e.preventDefault(); sleep.classList.add('over'); }));
+['dragleave','drop'].forEach(t => sleep.addEventListener(t, e => { e.preventDefault(); sleep.classList.remove('over'); }));
+sleep.addEventListener('drop', async e => {
+  const f = [...(e.dataTransfer.files||[])].find(x => /\.xlsx?$/i.test(x.name)); if(!f){ toonMelding('fout', 'Sleep een .xlsx-bestand van Huismaten.', 'hm-info-m'); return; }
+  try{ await laadExcelBuffer(await f.arrayBuffer(), f.name, new Date(f.lastModified).toLocaleString('nl-NL', {dateStyle:'short', timeStyle:'short'})); }
+  catch(err){ toonMelding('fout', '❌ ' + (err.message||err), 'hm-info-m'); }
+});
+
+/* ============ ONEDRIVE (gedeelde inlog van de Visser-tools) ============ */
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const OD_CLIENT = 'fdf237c9-bf46-47fa-ab3d-a8834a73e284', OD_TENANT = '984fd1fb-3d68-4c94-aff2-47f699fb5dae';
+const OD_SCOPE = 'https://graph.microsoft.com/Files.ReadWrite offline_access';
+const cfg = {root:'0_In Behandeling', sub:'020 AANTEKENINGEN'};
+let odProject = null, ingelogd = false;
+function leesCfg(){
+  try{ odProject = JSON.parse(localStorage.getItem('raming_project')||'null'); }catch(e){}
+  if(!odProject){   // zelfde project als in Huismaten / Pand Analyse / beslisschema's
+    for(const k of ['huismaten_project','pa_project','bs_gekozen_project']){
+      try{ const p = JSON.parse(localStorage.getItem(k)||'null'); if(p && p.pad && p.naam && p.naam !== cfg.sub){ odProject = {naam:p.pad.replace(/\/020 AANTEKENINGEN$/,'').split('/').pop(), pad:p.pad.replace(/\/020 AANTEKENINGEN$/,'')}; break; } }catch(e){}
+    }
+  }
+}
+function zetBalk(soort, tekst, knoppen){
+  const el = $('od-status'); el.className = 'odbalk ' + (soort||''); el.textContent = tekst;
+  (knoppen||[]).forEach(([label, actie]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = actie; el.appendChild(b); });
+}
+const naarInlog = () => { if(window.VILogin) VILogin.naarInlog(); };
+function balk(){
+  if(location.protocol === 'file:'){ zetBalk('let', '☁️ OneDrive werkt alleen als de pagina online staat (https). Excel slepen werkt wel.'); return; }
+  if(!ingelogd){ zetBalk('let', '☁️ Niet ingelogd bij OneDrive — Excel kiezen of slepen werkt wel.', [['Inloggen', naarInlog]]); return; }
+  if(!odProject){ zetBalk('let', '☁️ OneDrive verbonden — kies een project.', [['Kies project', kiesProject]]); return; }
+  zetBalk('ok', `✅ OneDrive verbonden · project: ${odProject.naam}`, [['Wijzig project', kiesProject]]);
+}
+async function token(){
+  let rt = null; try{ rt = localStorage.getItem('rt'); }catch(e){}
+  if(!rt){ ingelogd = false; balk(); throw new Error('Niet ingelogd bij OneDrive.'); }
+  let r;
+  try{ r = await fetch(`https://login.microsoftonline.com/${OD_TENANT}/oauth2/v2.0/token`, {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({client_id:OD_CLIENT, grant_type:'refresh_token', refresh_token:rt, scope:OD_SCOPE})}); }
+  catch(e){ throw new Error('Geen verbinding met Microsoft.'); }
+  const d = await r.json().catch(() => ({}));
+  if(!d.access_token){ if(d.error==='invalid_grant' || d.error==='interaction_required'){ try{ localStorage.removeItem('rt'); }catch(e){} ingelogd = false; balk(); } throw new Error('Inlog verlopen — log opnieuw in.'); }
+  if(d.refresh_token){ try{ localStorage.setItem('rt', d.refresh_token); }catch(e){} }
+  ingelogd = true; return d.access_token;
+}
+async function graph(pad, opt = {}){
+  const t = await token();
+  const r = await fetch(GRAPH + pad, {...opt, headers:{...(opt.headers||{}), Authorization:'Bearer ' + t}});
+  if(!r.ok){ let m = r.status + ' ' + r.statusText; try{ m = (await r.json()).error.message || m; }catch(_){} const e = new Error(m); e.status = r.status; throw e; }
+  return r;
+}
+const padUrl = p => '/me/drive/root' + (p ? ':/' + p.split('/').map(encodeURIComponent).join('/') + ':' : '');
+async function initOd(){
+  if(location.protocol === 'file:'){ balk(); return; }
+  let rt = null; try{ rt = localStorage.getItem('rt'); }catch(e){}
+  if(!rt){ ingelogd = false; balk(); return; }
+  zetBalk('', '☁️ OneDrive: controleren…');
+  try{ await token(); }catch(e){ if(!localStorage.getItem('rt')){ balk(); return; } zetBalk('let', '⚠️ ' + (e.message||e), [['Controleer', initOd]]); return; }
+  if(odProject){
+    try{ await graph(padUrl(odProject.pad) + '?$select=id'); }
+    catch(e){ if(e.status === 404){ zetBalk('fout', '❌ Projectmap niet gevonden: ' + odProject.pad, [['Kies project', kiesProject]]); return; } }
+  }
+  balk();
+  if(odProject && !ST.hm) laadUitProject(true);
+}
+function kiesMap(){
+  return new Promise(resolve => {
+    const overlay = $('od-overlay'), lijst = $('od-lijst'), padEl = $('od-pad'), ok = $('od-ok'), terug = $('od-terug'), ann = $('od-annuleer');
+    const stapel = [];
+    const huidigPad = () => stapel.map(x => x.naam).join('/');
+    async function toon(){
+      padEl.textContent = 'OneDrive' + (stapel.length ? ' / ' + stapel.map(x => x.naam).join(' / ') : '');
+      terug.disabled = !stapel.length; ok.disabled = true; lijst.innerHTML = '<p class="klein" style="padding:10px">Mappen laden…</p>';
+      try{
+        const top = stapel.length ? stapel[stapel.length-1].id : null;
+        const r = await graph(top ? `/me/drive/items/${top}/children?$top=500&$select=id,name,folder` : '/me/drive/root/children?$top=500&$select=id,name,folder');
+        const mappen = ((await r.json()).value||[]).filter(i => i.folder).sort((a,b) => a.name.localeCompare(b.name, 'nl', {numeric:true}));
+        ok.disabled = !stapel.length; lijst.innerHTML = '';
+        mappen.forEach(m => { const d = document.createElement('div'); d.style.cssText = 'padding:9px 12px;border-bottom:1px solid #eee;cursor:pointer'; d.textContent = '📁 ' + m.name; d.onclick = () => { stapel.push({id:m.id, naam:m.name}); toon(); }; lijst.appendChild(d); });
+        if(!mappen.length) lijst.innerHTML = '<p class="klein" style="padding:10px">Geen submappen hier.</p>';
+      }catch(err){ lijst.innerHTML = '<p class="klein" style="padding:10px">⚠️ ' + esc(err.message||err) + '</p>'; }
+    }
+    function sluit(r){ overlay.style.display = 'none'; ok.onclick = terug.onclick = ann.onclick = null; resolve(r); }
+    terug.onclick = () => { stapel.pop(); toon(); };
+    ann.onclick = () => sluit(null);
+    ok.onclick = () => { const t = stapel[stapel.length-1]; sluit({id:t.id, naam:t.naam, pad:huidigPad()}); };
+    overlay.style.display = 'flex';
+    (async () => { try{ const j = await (await graph(padUrl(cfg.root) + '?$select=id')).json(); stapel.push({id:j.id, naam:cfg.root}); }catch(_){} toon(); })();
+  });
+}
+async function kiesProject(){
+  let keuze;
+  try{ await token(); keuze = await kiesMap(); }catch(e){ zetBalk('fout', '❌ ' + (e.message||e), [['Inloggen', naarInlog], ['Opnieuw', kiesProject]]); return false; }
+  if(!keuze) return false;
+  let delen = keuze.pad.split('/');
+  if(delen[delen.length-1] === cfg.sub && delen.length > 1) delen = delen.slice(0, -1);
+  odProject = {naam:delen[delen.length-1], pad:delen.join('/')};
+  try{ localStorage.setItem('raming_project', JSON.stringify(odProject)); }catch(e){}
+  laadState(); renderAlles(); balk();
+  if(!ST.hm) laadUitProject(true);
+  return true;
+}
+async function aantekeningenMap(){ return (await (await graph(padUrl(odProject.pad + '/' + cfg.sub) + '?$select=id')).json()).id; }
+/* nieuwste "Huismaten …xlsx" uit 020 AANTEKENINGEN van het project (of kiezen als er meer zijn) */
+async function laadUitProject(stil){
+  try{
+    if(!odProject){ if(stil) return; if(!(await kiesProject())) return; if(ST.hm) return; }
+    if(!stil) toonMelding('let', 'Huismaten-Excel zoeken in ' + odProject.naam + ' / ' + cfg.sub + '…', 'hm-info-m');
+    const map = await aantekeningenMap();
+    const r = await graph(`/me/drive/items/${map}/children?$top=500&$select=id,name,lastModifiedDateTime,file`);
+    const xl = ((await r.json()).value||[]).filter(i => i.file && /^huismaten.*\.xlsx$/i.test(i.name)).sort((a,b) => b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime));
+    if(!xl.length){ if(!stil) toonMelding('let', `Geen Huismaten-Excel gevonden in ${odProject.naam} / ${cfg.sub}. Exporteer eerst de Excel in Huismaten, of kies/sleep een bestand.`, 'hm-info-m'); return; }
+    let item = xl[0];
+    if(xl.length > 1 && !stil){
+      const keuze = await kiesUitLijst(xl);
+      if(!keuze) { toonMelding('let', 'Geen bestand gekozen.', 'hm-info-m'); return; }
+      item = keuze;
+    }
+    const buf = await (await graph(`/me/drive/items/${item.id}/content`)).arrayBuffer();
+    await laadExcelBuffer(buf, item.name, new Date(item.lastModifiedDateTime).toLocaleString('nl-NL', {dateStyle:'short', timeStyle:'short'}));
+    if(stil) toonMelding('ok', `✅ Nieuwste Huismaten-Excel uit de projectmap ingelezen: ${item.name}`, 'hm-info-m');
+  }catch(e){
+    if(!stil) toonMelding('fout', '❌ ' + (e.status===404 ? `Map ${cfg.sub} niet gevonden in ${odProject.naam}.` : (e.message||e)), 'hm-info-m');
+  }
+}
+function kiesUitLijst(items){
+  return new Promise(res => {
+    const over = document.createElement('div'); over.className = 'zk-over';
+    over.innerHTML = `<div class="zk-dlg" style="width:min(560px,94vw)"><div class="zk-kop"><h3>Welke Huismaten-Excel?</h3><div class="klein">${esc(odProject.naam)} / ${esc(cfg.sub)} — nieuwste bovenaan</div></div>
+      <div class="zk-lijst">${items.map((it,i) => `<div data-i="${i}" style="padding:10px 12px;border-bottom:1px solid #eee;cursor:pointer">📊 <b>${esc(it.name)}</b><br><span class="klein">${new Date(it.lastModifiedDateTime).toLocaleString('nl-NL')}</span></div>`).join('')}</div>
+      <div class="zk-voet"><span></span><button type="button" id="kl-sluit">Annuleren</button></div></div>`;
+    document.body.appendChild(over);
+    const klaar = v => { over.remove(); res(v); };
+    over.querySelectorAll('[data-i]').forEach(d => d.onclick = () => klaar(items[+d.dataset.i]));
+    over.querySelector('#kl-sluit').onclick = () => klaar(null);
+    over.onclick = e => { if(e.target === over) klaar(null); };
+  });
+}
+$('hm-od').onclick = () => laadUitProject(false);
+
+/* ============ Uitvoer: Excel / kopiëren ============ */
+function projectNaam(){
+  const h = ST.hm;
+  return (odProject && odProject.naam) || (h && h.info['Adres woning']) || (ST.hmNaam ? ST.hmNaam.replace(/^Huismaten\s*/i,'').replace(/(_v\d+)?\.xlsx?$/i,'') : '') || 'project';
+}
+function maakWerkboek(){
+  const r = regels(), b = r.bw, h = ST.hm, btw = ST.inst.btw ? 'incl. btw' : 'excl. btw';
+  const kop = [['Kostenraming verduurzaming (indicatief) — Visser Inspecties'], ['Project', projectNaam()]];
+  if(h && h.info['Adres woning']) kop.push(['Adres', h.info['Adres woning']]);
+  if(h && h.info['Opdrachtgever']) kop.push(['Opdrachtgever', h.info['Opdrachtgever']]);
+  kop.push(['Datum', new Date().toLocaleDateString('nl-NL')], ['RVO-variant', `${VARNAAM[r.vr.type]}, ${VARNAAM[r.vr.gr]}, ${VARNAAM[ST.inst.aanpak]} (${r.vr.sleutel})`],
+    ['Prijzen', `RVO-kostenkentallen woningbouw, prijspeil ${kkPeil()} (${kkBron()}), ${btw}`], ['Hoeveelheden', ST.hmNaam ? 'Huismaten: ' + ST.hmNaam : 'zelf ingevuld'], []);
+  const L = kop.concat([['RVO-code','Maatregel','Omschrijving RVO','Hoeveelheid','Eenheid','Hoeveelheid uit','Prijs p/eenheid ('+btw+')','Totaal ('+btw+')','ISDE (indicatie)']]);
+  r.sel.forEach(x => { const u = r.isde.uit[x.k]; L.push([x.code||'', x.naam, x.omschr, Math.round(x.hoev*100)/100, x.eenh, x.hoev===x.auto ? BRON[x.bron]?.naam||'' : 'zelf ingevuld', Math.round(x.prijs*100)/100, Math.round(x.totaal), u && u.ok ? Math.round(u.bedrag) : u && u.ok===false ? 'nee: '+u.reden : '']); });
+  L.push([], ['', 'Totaal geselecteerde maatregelen', '', '', '', '', '', Math.round(r.totaal)], ['', 'ISDE-subsidie (indicatie)' + (r.isde.dubbel ? ', verdubbeld' : ''), '', '', '', '', '', -Math.round(r.isde.totaal)], ['', 'Netto investering na ISDE', '', '', '', '', '', Math.round(r.totaal - r.isde.totaal)], []);
+  r.isde.meld.forEach(m => L.push(['', m]));
+  L.push([], ['', 'Indicatieve raming, geen offerte. Kentallen zijn investeringskosten op structureel kostenniveau, zonder bijkomende kosten, leges en asbest; nauwkeurigheid volgens RVO −10% tot +25%.']);
+  const ws1 = XLSX.utils.aoa_to_sheet(L); ws1['!cols'] = [{wch:10},{wch:38},{wch:70},{wch:11},{wch:8},{wch:24},{wch:14},{wch:14},{wch:22}];
+  const M = [['Materiaalstaat — ' + projectNaam()], [], ['RVO-code','Maatregel','Omschrijving RVO','Netto hoeveelheid','Snijverlies %','Bestellen','Eenheid']];
+  r.sel.forEach(x => M.push([x.code||'', x.naam, x.omschr, Math.round(x.hoev*100)/100, x.besteld!=null ? ST.inst.verlies : '', Math.round((x.besteld ?? x.hoev)*100)/100, x.eenh]));
+  const ws2 = XLSX.utils.aoa_to_sheet(M); ws2['!cols'] = [{wch:10},{wch:38},{wch:70},{wch:16},{wch:12},{wch:11},{wch:8}];
+  const H = [['Hoeveelheden — ' + projectNaam()], ['Bron', ST.hmNaam || 'zelf ingevuld'], [], ['Onderdeel','Waarde','Eenheid','Herkomst']];
+  BRONNEN.filter(q => !['woning','stuk'].includes(q.k)).forEach(q => H.push([q.naam, Math.round((b[q.k]||0)*100)/100, q.eenh, ST.bronEigen[q.k]!=null ? 'zelf ingevuld' : q.uitleg]));
+  H.push([], ['Glasaandeel kozijnmaat', ST.inst.glasaandeel, '%']);
+  if(h && h.ramen.length){ H.push([], ['Ramen/deuren/panelen uit Huismaten','m²']); h.ramen.forEach(q => H.push([q.label, Math.round(q.opp*100)/100])); }
+  const pv = pvVlakken(); if(pv.length){ H.push([], ['Zonnepanelen dakvlak','Oriëntatie','Panelen','m²','kWp','kWh/jaar']); pv.forEach(p => H.push([p.naam, p.dir, p.n, Math.round(p.m2*10)/10, Math.round(p.kwp*100)/100, Math.round(p.kwh)])); }
+  const ws3 = XLSX.utils.aoa_to_sheet(H); ws3['!cols'] = [{wch:44},{wch:12},{wch:9},{wch:60},{wch:9},{wch:10}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws1, 'Raming'); XLSX.utils.book_append_sheet(wb, ws2, 'Materiaalstaat'); XLSX.utils.book_append_sheet(wb, ws3, 'Hoeveelheden');
+  return wb;
+}
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const xlsxBlob = () => new Blob([XLSX.write(maakWerkboek(), {bookType:'xlsx', type:'array'})], {type:XLSX_MIME});
+const veiligeNaam = s => String(s).replace(/[\\/:*?"<>|#%&]/g, ' ').replace(/\s+/g, ' ').trim();
+function download(blob, naam){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = naam; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+function uitMelding(soort, t){ $('uit-melding').innerHTML = `<div class="melding ${soort}">${esc(t)}</div>`; }
+$('uit-xlsx').onclick = () => { if(!KK_META) return; download(xlsxBlob(), `Raming ${veiligeNaam(projectNaam())}.xlsx`); };
+$('uit-od').onclick = async () => {
+  if(!KK_META) return;
+  const blob = xlsxBlob(), basis = `Raming ${veiligeNaam(projectNaam())}`;
+  try{
+    if(!odProject){ if(!(await kiesProject())) return; }
+    uitMelding('let', 'Bezig met opslaan…');
+    const map = await aantekeningenMap();
+    // doorlopend versienummer: "Raming X.xlsx", dan "_v2", "_v3" … (nooit overschrijven)
+    const namen = new Set(((await (await graph(`/me/drive/items/${map}/children?$top=999&$select=name`)).json()).value||[]).map(i => i.name.toLowerCase()));
+    let naam = basis + '.xlsx', v = 2; while(namen.has(naam.toLowerCase())) naam = `${basis}_v${v++}.xlsx`;
+    await graph(`/me/drive/items/${map}:/${encodeURIComponent(naam)}:/content?@microsoft.graph.conflictBehavior=fail`, {method:'PUT', headers:{'Content-Type':XLSX_MIME}, body:blob});
+    uitMelding('ok', `✅ Opgeslagen in ${odProject.naam} / ${cfg.sub}: “${naam}”.`);
+  }catch(e){
+    download(blob, basis + '.xlsx');
+    uitMelding('fout', 'Niet opgeslagen in OneDrive: ' + (e.message||e) + ' — de Excel is als vangnet gedownload.');
+  }
+};
+$('uit-kopie').onclick = async () => {
+  if(!KK_META) return;
+  const r = regels();
+  const t = ['Maatregel\tRVO-code\tHoeveelheid\tEenheid\tPrijs p/eenh.\tTotaal'].concat(r.sel.map(x => `${x.naam}\t${x.code||''}\t${fmt(x.hoev,1)}\t${x.eenh}\t${fmt(x.prijs,2)}\t${fmt(x.totaal,0)}`),
+    [`Totaal\t\t\t\t\t${fmt(r.totaal,0)}`, `ISDE (indicatie)\t\t\t\t\t-${fmt(r.isde.totaal,0)}`, `Netto na ISDE\t\t\t\t\t${fmt(r.totaal-r.isde.totaal,0)}`]).join('\n');
+  try{ await navigator.clipboard.writeText(t); uitMelding('ok', 'Overzicht gekopieerd — plak het in Excel, Word of een mail.'); }
+  catch(e){ uitMelding('fout', 'Kopiëren lukte niet in deze browser.'); }
+};
+$('uit-std').onclick = () => {
+  if(!confirm('Alle keuzes voor dit project terugzetten naar standaard (maatregelen, materialen, eigen prijzen en hoeveelheden)? De ingelezen Huismaten-maten blijven staan.')) return;
+  const hm = ST.hm, hmNaam = ST.hmNaam, hmTijd = ST.hmTijd; ST = leegState(); ST.hm = hm; ST.hmNaam = hmNaam; ST.hmTijd = hmTijd; wijzig();
+};
+$('zk-open').onclick = () => openZoek();
+
+/* ============ Start ============ */
+leesCfg(); laadState(); renderAlles();
+fetch(KK_BESTAND, {cache:'no-cache'}).then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  .then(j => { RVO_KK = j.maatregelen || {}; KK_META = j; renderAlles(); })
+  .catch(e => { console.error('Prijstabel niet geladen:', e); KK_FOUT = true; renderAlles(); });
+initOd();
+</script>
+</body>
+</html>
