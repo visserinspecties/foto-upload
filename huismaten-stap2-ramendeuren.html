@@ -2464,7 +2464,7 @@ function dakkapelExtraVloer(dk, vloer, dak){
   const voet = Math.max(0, dk.afstand || 0);
   const s = voet / tP;
   const bovenkant = hP + voet + dk.hoogte - F;
-  if(bovenkant < MIN_HOOGTE_WOON){
+  if(bovenkant < MIN_HOOGTE_WOON - 1e-6){   // marge: precies 1,50 m telt mee, ook bij afronding
     return {opp:0, winst:0, strook, s, detail:`dakkapel komt maar ${bovenkant.toFixed(2)} m boven de vloer — geen extra oppervlak`};
   }
   const winst = Math.max(0, Math.min(s + dk.diepte, strook) - s);
