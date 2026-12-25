@@ -11086,6 +11086,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   #sk-schakel .sk-stip{ width:8px; height:8px; border-radius:50%; background:#e3a21a; display:none; }
   #sk-schakel.heeft .sk-stip{ display:inline-block; }
   @media print{ #sk-schakel, #sk-laag{ display:none !important; } }
+  #gevelkaart{ bottom:calc(70px + env(safe-area-inset-bottom)) !important; }   /* boven de schakelaar */
   .rd-sticky{ bottom:calc(62px + env(safe-area-inset-bottom)) !important; }
   #sk-laag{ position:fixed; inset:0; z-index:10001; background:#e9e6df; display:flex;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(64px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
@@ -11134,12 +11135,15 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   .sk-velden{ display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
   .sk-velden label{ margin:0; flex:1 1 90px; }
   .sk-velden input, .sk-velden select{ width:100%; padding:7px 8px; border:1px solid var(--line); border-radius:7px; font-size:1rem; margin-top:3px; }
+  #fo-frame{ flex:1; width:100%; border:0; background:#f6f5f9; }
+  #fo-vraag{ margin:auto; padding:24px; max-width:380px; text-align:center; } #fo-vraag button{ width:100%; margin-top:10px; padding:14px; font-size:1rem; }
   @media (max-width:640px){
     .tabs{ flex-wrap:wrap; } .tab{ flex:1 1 30%; }      /* tabbalk paste niet op een telefoon: de pagina werd breder dan het scherm */
     .sk-kop > b{ display:none; }
     .sk-balk{ flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
     .sk-balk::-webkit-scrollbar{ display:none; }
-    #sk-schakel button{ min-width:84px; padding:0 10px; }
+    #sk-schakel{ width:calc(100vw - 16px); max-width:420px; }
+    #sk-schakel button{ flex:1 1 auto; min-width:0; padding:0 6px; font-size:0.86rem; gap:4px; }
   }
 </style>
 
@@ -11148,6 +11152,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   <button type="button" data-weergave="invoer" class="aan">⌨️ Invoer</button>
   <button type="button" data-weergave="schets" id="sk-knop">✏️ Schets<span class="sk-stip"></span></button>
   <button type="button" data-weergave="3d">🧊 3D</button>
+  <button type="button" data-weergave="foto" id="fo-knop">📷 Foto</button>
 </div>
 
 <div id="sk-laag" hidden role="dialog" aria-label="Schets en 3D">
@@ -11199,7 +11204,47 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     </div>
     <div class="sk-leiding" id="sk3-meldingen"></div>
   </div>
+
+  <div class="sk-venster" id="fo-venster" hidden style="display:none">
+    <div id="fo-vraag">
+      <b>Bij welk project horen de foto's?</b>
+      <p>Kies één keer het project. Daarna gaan de foto's, de PDF en de Excel allemaal naar dezelfde projectmap.</p>
+      <button type="button" class="btn-primary" id="fo-project">📁 Project kiezen</button>
+      <button type="button" class="btn-secondary" id="fo-zelf">Alleen een fotomap kiezen</button>
+    </div>
+    <iframe id="fo-frame" title="Foto's maken" allow="camera"></iframe>
+  </div>
 </div>
+
+<script>
+/* FOTO — de Foto-upload-tool als vierde weergave, meteen in de fotomap (010) van het project dat hier gekozen is.
+   Het venster blijft geladen, dus heen en weer schakelen gaat direct. Wachtrij en uploaden doet de Foto-upload zelf. */
+(function(){
+  const el = id => document.getElementById(id), venster = el('fo-venster'), frame = el('fo-frame'), vraag = el('fo-vraag');
+  if(typeof GASTVERSIE !== 'undefined' && GASTVERSIE){ el('fo-knop').remove(); window.fotoToon = null; return; }
+  let zelfKiezen = false;
+  const pad = () => { try { return actiefProjectPad() || ''; } catch(_) { return ''; } };
+  function laadFrame(){
+    const p = pad(), u = 'foto-upload.html?vanuit=huismaten' + (p ? '&ppad=' + encodeURIComponent(p) : '');
+    let opnieuw = frame.dataset.url !== u;
+    // intussen in Huismaten ingelogd? Dan het inlogscherm in de foto-tool verversen
+    try { const l = frame.contentDocument.getElementById('login'); if(l && !l.classList.contains('hidden') && localStorage.getItem('rt')) opnieuw = true; } catch(_) {}
+    if(opnieuw){ frame.dataset.url = u; frame.src = u; }
+  }
+  window.fotoToon = function(aan){
+    venster.hidden = !aan; venster.style.display = aan ? '' : 'none';
+    if(!aan) return;
+    try { autosaveNu(); } catch(_) {}      // invoer veiligstellen: de camera kan Safari de pagina laten herladen
+    const kan = pad() || zelfKiezen;
+    vraag.style.display = kan ? 'none' : ''; frame.style.display = kan ? '' : 'none';
+    if(kan) laadFrame();
+  };
+  el('fo-project').addEventListener('click', async () => {
+    window.weergaveGa('invoer'); await kiesProjectDialoog(); if(pad()) window.weergaveGa('foto');
+  });
+  el('fo-zelf').addEventListener('click', () => { zelfKiezen = true; window.fotoToon(true); });
+})();
+</script>
 
 <script>
 (function(){
@@ -11928,10 +11973,12 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     el('sk-schets-venster').hidden = naar !== 'schets'; el('sk3-venster').hidden = naar !== '3d';
     el('sk-schets-venster').style.display = naar === 'schets' ? '' : 'none'; el('sk3-venster').style.display = naar === '3d' ? '' : 'none';
     schakel.querySelectorAll('button').forEach(b => { b.classList.toggle('aan', b.dataset.weergave === naar); b.setAttribute('aria-selected', b.dataset.weergave === naar); });
-    if(naar !== 'invoer') herbereken();
+    if(naar === 'schets' || naar === '3d') herbereken();
+    if(window.fotoToon) window.fotoToon(naar === 'foto');
     if(naar === 'schets') ververs();
     if(window.huis3dToon) window.huis3dToon(naar === '3d');
   }
+  window.weergaveGa = ga;
   schakel.addEventListener('click', e => { const b = e.target.closest('[data-weergave]'); if(b) ga(b.dataset.weergave); });
   document.addEventListener('keydown', e => {
     if(laag.hidden) return;

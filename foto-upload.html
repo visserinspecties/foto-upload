@@ -130,6 +130,8 @@ footer a{color:inherit;text-decoration:none}
 input[type=file]{display:none}
 .band::after{content:"";position:absolute;left:0;right:0;bottom:-5px;height:5px;background:linear-gradient(90deg,#019541 0 16.6%,#54ae32 0 33.3%,#c6d500 0 50%,#ffee02 0 66.6%,#faba00 0 83.3%,#ec670a 0)}
 .labelstreep{height:5px;background:linear-gradient(90deg,#019541 0 16.6%,#54ae32 0 33.3%,#c6d500 0 50%,#ffee02 0 66.6%,#faba00 0 83.3%,#ec670a 0)}
+  /* binnen Huismaten: alleen wat je tijdens een opname nodig hebt */
+  .in-huismaten .band,.in-huismaten footer,.in-huismaten #starts,.in-huismaten #lastwrap{display:none!important}
 </style>
 <script src="assets/home-knop.js" defer></script>
 </head>
@@ -442,6 +444,29 @@ $('picker').addEventListener('change',e=>{const s=e.target.closest('select');if(
 $('picker').addEventListener('input',e=>{const f=e.target.closest('input[data-f]');if(!f)return;const i=+f.dataset.f;levels[i].filter=f.value;
   const pos=f.selectionStart;renderPicker();const n=document.querySelector(`input[data-f="${i}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}});
 
+/* ───── Geopend vanuit Huismaten (?vanuit=huismaten&ppad=…): meteen in de fotomap van dat project ─────
+   Zonder die gegevens in het adres verandert er niets aan deze pagina. */
+const VANUIT=(()=>{try{const q=new URLSearchParams(location.search);return q.get('vanuit')==='huismaten'?{pad:q.get('ppad')||''}:null}catch(e){return null}})();
+if(VANUIT)document.body.classList.add('in-huismaten');
+const FOTOMAP="010 FOTO'S";
+async function openHuismatenProject(){
+  /* Huismaten werkt in …/project/020 AANTEKENINGEN; de foto's horen in …/project/010 FOTO'S */
+  const d=VANUIT.pad.split('/').filter(Boolean);if(/^020\b/.test(d[d.length-1]||''))d.pop();
+  if(!d.length)return false;
+  const project=d.join('/'),naam=d.pop();
+  start={id:'hm',label:'project uit Huismaten',path:d.join('/'),noUp:true};
+  levels=[{opts:[naam],val:naam,filter:''}];
+  let kids=[FOTOMAP];
+  try{kids=await getMappen(project)}catch(e){
+    if(!isNet(e)&&!/^Geen verbinding/.test(e.message)){levels=[];huidigPad=null;renderPicker();renderGallery();say('err','Projectmap <b>'+esc(naam)+'</b> is niet te openen: '+esc(e.message)+'. Kies het project opnieuw in Huismaten.');return true}
+    say('info','Geen verbinding. Foto\'s gaan in de wachtrij voor <b>'+esc(naam)+'</b> en upload je later.')}
+  const foto=kids.find(k=>/^010\b/.test(k))||FOTOMAP;      /* bestaat hij nog niet, dan maakt OneDrive hem bij de eerste foto */
+  levels.push({opts:kids.includes(foto)?kids:[foto,...kids],val:foto,filter:''});
+  try{const k=await getMappen(project+'/'+foto);if(k.length)levels.push({opts:k,val:'',filter:''})}catch(e){}
+  if(offlineLijst)say('info','Geen verbinding. Foto\'s gaan in de wachtrij en upload je later.');
+  setDest();return true;
+}
+
 /* ───── Foto verwerken ───── */
 const pad2=n=>String(n).padStart(2,'0');
 function stamp(d=new Date()){return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}_${pad2(d.getHours())}-${pad2(d.getMinutes())}-${pad2(d.getSeconds())}`}
@@ -553,12 +578,13 @@ $('t-mob').onchange=()=>LS.set('mobielUpload',$('t-mob').checked?'1':'0');
 $('t-small').onchange=()=>LS.set('verkleinen',$('t-small').checked?'1':'0');
 
 /* ───── Start ───── */
-function showLogin(){$('login').classList.remove('hidden');$('app').classList.add('hidden');$('bar').classList.add('hidden');$('b-menu').classList.add('hidden');$('who').textContent=''}
+function showLogin(){if(VANUIT)$('login').innerHTML='<h1>Nog niet ingelogd</h1><p>Tik onderin op <b>Invoer</b> en log daar in met de knop in de OneDrive-balk bovenaan. Kom daarna hier terug.</p>';$('login').classList.remove('hidden');$('app').classList.add('hidden');$('bar').classList.add('hidden');$('b-menu').classList.add('hidden');$('who').textContent=''}
 async function showApp(){
   $('login').classList.add('hidden');$('app').classList.remove('hidden');$('bar').classList.remove('hidden');$('b-menu').classList.remove('hidden');
   try{const r=await graph('https://graph.microsoft.com/v1.0/me?$select=displayName,userPrincipalName');const d=await r.json();me=d.userPrincipalName||d.displayName||'';$('who').innerHTML=`<b>${esc(d.displayName||'Ingelogd')}</b>Visser Inspecties`}catch(e){$('who').innerHTML='<b>Visser Inspecties</b>'}
   try{await opschonen()}catch(e){}
-  netUI();const al=LS.get('afterLogin','');LS.del('afterLogin');await setStart(STARTS.find(s=>s.id===al)||STARTS[0]);await refreshCounts();
+  netUI();if(VANUIT&&VANUIT.pad&&await openHuismatenProject()){await refreshCounts();return}
+  const al=LS.get('afterLogin','');LS.del('afterLogin');await setStart(STARTS.find(s=>s.id===al)||STARTS[0]);await refreshCounts();
   if(laatErr){laatFout(laatErr);laatErr='';return}
   if(offlineLijst){say('info','Geen verbinding. Je ziet de mappen van de vorige keer; foto\'s gaan in de wachtrij en upload je later.');return}
   const q=parseInt($('n-q').textContent,10);if(q>0)say('info',`Er ${q===1?'staat':'staan'} nog ${q} foto${q===1?'':"'s"} in de wachtrij. Upload ze op wifi met de knop “Upload wachtrij”.`);
