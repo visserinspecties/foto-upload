@@ -2690,6 +2690,7 @@ function berekenWoon(dak, schild, mans){
       if(!s || !vl){ dakkapelExtra[dk.id] = {opp:0, detail:'schuine gevel niet actief'}; return; }
       const x = dakkapelExtraVloer(dk, vl, {geldig:true, tA:s.t, hA:s.hStart, tB:s.t, hB:s.hStart});
       dakkapelExtra[dk.id] = x;
+      if(x.winst > 0) (vl.lijn150 = vl.lijn150 || {})[dk.id] = x;
       const f = x.winst > 0
         ? `${n2(dk.breedte)} × ${n2(x.winst)} (deel van de diepte in de strook < 1,50 m van ${n2(x.strook)} m)`
         : '0 — ' + x.detail.replace('al meegeteld in de ', 'al meegeteld in ');
@@ -2703,6 +2704,7 @@ function berekenWoon(dak, schild, mans){
     }
     const x = dakkapelExtraVloer(dk, dakvloer, dak);
     dakkapelExtra[dk.id] = x;
+    if(x.winst > 0) (dakvloer.lijn150 = dakvloer.lijn150 || {})[dk.id] = x;
     const f = x.winst > 0
       ? `${n2(dk.breedte)} × ${n2(x.winst)} (deel van de diepte in de strook < 1,50 m van ${n2(x.strook)} m)`
       : '0 — ' + x.detail;
@@ -2758,6 +2760,83 @@ function uitbouwKruisExtraVloer(d, F){
   }
   return {opp, detail:`hoofddak vervangen door uitbouwdak: extra deel ≥ 1,50 m binnen de strook van ${n2(strook)} m`,
           formule:`${n2(opp)} (deel van het kilgootvlak binnen de strook < 1,50 m, uitbouwnok ${n2(k.Hn)} m)`};
+}
+
+// ---------- 1,50m-lijn in plattegrond (alleen tekenen, rekent niets) ----------
+// Geeft de lijn als losse stukken in meters: x vanaf de linkergevel, y vanaf de voorgevel.
+// Het bruikbare vlak = het deel onder het dak dat >= 1,50 m is + de stukken onder dakkapellen en
+// onder een doorlopend uitbouwdak. De lijn loopt overal waar bruikbaar en niet-bruikbaar elkaar
+// raken; op de buitengevel zelf komt geen lijn. Dakkapellen staan gelijk verdeeld, net als in
+// de gevelaanzichten en in 3D.
+function lijn150Plattegrond(vloer, W, D){
+  const info = vloer && vloer.dakInfo;
+  if(!info || !(W > 0) || !(D > 0)) return null;
+  const goed = [], stukken = [];
+  if(info.type === 'strook'){
+    const a = info.x1, b = info.span - info.x2;
+    if(!info.geenHoogte) goed.push(info.as === 'breedte' ? [a, 0, W-b, D] : [0, a, W, D-b]);
+  } else goed.push([info.links, info.voor, W-info.rechts, D-info.achter]);
+  const uitstulping = (code, midden, halve, van, tot, naam) => {
+    if(van < 0.05) van = 0;                    // voet (vrijwel) in de goot: lijn loopt tot de gevel
+    const q = code === 'VG' ? [midden-halve, van, midden+halve, tot] : code === 'AG' ? [midden-halve, D-tot, midden+halve, D-van]
+            : code === 'LG' ? [van, midden-halve, tot, midden+halve] : [W-tot, midden-halve, W-van, midden+halve];
+    goed.push(q); stukken.push({naam, r:q});
+  };
+  const perGevel = {};
+  alleDakkapelData().filter(d=>d.geldig).forEach(d=>{ const c = dakvlakNaarGevelcode(d.dakvlak); (perGevel[c] = perGevel[c] || []).push(d); });
+  Object.keys(perGevel).forEach(c=>perGevel[c].forEach((d, i)=>{
+    const x = vloer.lijn150 && vloer.lijn150[d.id];
+    if(!x) return;
+    // van buiten gezien van links naar rechts; bij achter- en linkergevel loopt dat hier andersom
+    const f = (i+1)/(perGevel[c].length+1), g = c === 'AG' || c === 'LG' ? 1-f : f;
+    uitstulping(c, (c === 'VG' || c === 'AG' ? W : D)*g, d.breedte/2, x.s, x.s + x.winst, 'dakkapel');
+  }));
+  if(info.type === 'strook'){
+    uitbouwRectsPlattegrond(0, 0, W*SCALE, D*SCALE, alleUitbouwData().filter(d=>d.geldig)).forEach(({gevel, item, r})=>{
+      const k = item.kruis;
+      if(item.buiten || !k || !k.actief) return;
+      const lijn = vloer.niveau + MIN_HOOGTE_WOON, strook = (lijn - k.hs)/k.tM, halve = Math.min(k.w, (k.Hn - lijn)/k.tU);
+      if(strook <= 0 || halve <= 0) return;
+      const midden = gevel === 'VG' || gevel === 'AG' ? (r.rx + r.rw/2)/SCALE : D - (r.ry + r.rh/2)/SCALE;
+      uitstulping(gevel, midden, halve, 0, strook, '');
+    });
+  }
+  const knip = (v, m) => Math.max(0, Math.min(m, v));
+  const G = goed.map(q=>[knip(q[0],W), knip(q[1],D), knip(q[2],W), knip(q[3],D)]).filter(q=>q[2]-q[0] > 1e-6 && q[3]-q[1] > 1e-6);
+  const assen = l => l.sort((a,b)=>a-b).filter((v,i,q)=>i === 0 || v - q[i-1] > 1e-6);
+  const xs = assen([0, W, ...G.flatMap(q=>[q[0], q[2]])]), ys = assen([0, D, ...G.flatMap(q=>[q[1], q[3]])]);
+  const nx = xs.length-1, ny = ys.length-1;
+  const ok = xs.slice(0, nx).map((x, i)=>ys.slice(0, ny).map((y, j)=>{
+    const mx = (x + xs[i+1])/2, my = (y + ys[j+1])/2;
+    return G.some(q=>mx > q[0] && mx < q[2] && my > q[1] && my < q[3]);
+  }));
+  const lijnen = [];
+  const reeks = (n, wissel, maak) => { for(let a=0; a<n; a++) if(wissel(a)){ let b = a; while(b+1 < n && wissel(b+1)) b++; maak(a, b+1); a = b; } };
+  for(let i=1; i<nx; i++) reeks(ny, j=>ok[i-1][j] !== ok[i][j], (a, b)=>lijnen.push([xs[i], ys[a], xs[i], ys[b]]));
+  for(let j=1; j<ny; j++) reeks(nx, i=>ok[i][j-1] !== ok[i][j], (a, b)=>lijnen.push([xs[a], ys[j], xs[b], ys[j]]));
+  // vlakken onder 1,50 m, en per aaneengesloten vlak de ruimste rechthoek voor het label
+  const laag = [], labels = [], gezien = ok.map(k=>k.map(()=>false));
+  let opp = 0;
+  for(let i=0; i<nx; i++) for(let j=0; j<ny; j++){
+    if(ok[i][j]) opp += (xs[i+1]-xs[i])*(ys[j+1]-ys[j]); else laag.push([xs[i], ys[j], xs[i+1], ys[j+1]]);
+  }
+  for(let i=0; i<nx; i++) for(let j=0; j<ny; j++){
+    if(ok[i][j] || gezien[i][j]) continue;
+    const rij = [[i,j]]; gezien[i][j] = true;
+    for(let n=0; n<rij.length; n++) [[1,0],[-1,0],[0,1],[0,-1]].forEach(([p,q])=>{
+      const a = rij[n][0]+p, b = rij[n][1]+q;
+      if(a >= 0 && b >= 0 && a < nx && b < ny && !ok[a][b] && !gezien[a][b]){ gezien[a][b] = true; rij.push([a,b]); }
+    });
+    let best = null, max = 0;
+    rij.forEach(([a,b])=>{ for(let c=a; c<nx; c++) for(let d=b; d<ny; d++){
+      let vol = true;
+      for(let e=a; e<=c && vol; e++) for(let f=b; f<=d && vol; f++) if(ok[e][f]) vol = false;
+      const lb = xs[c+1]-xs[a], lh = ys[d+1]-ys[b], o = Math.min(lb, lh, 1)**2 * Math.max(lb, lh);   // liever een ruime hoek dan een smalle reep
+      if(vol && o > max){ max = o; best = [xs[a], ys[b], xs[c+1], ys[d+1]]; }
+    }});
+    labels.push(best);
+  }
+  return {lijnen, laag, labels, stukken, opp};
 }
 
 // ---------- Thermische schil op de zoldervloer ----------
@@ -5843,7 +5922,7 @@ function tekenUitbouwProtrusiesPlattegrond(svg, x0, y0, w, h, uitbouwLijst){
   });
 }
 
-function tekenPlattegrondVerdieping(titel, breedte, diepte, hatchLinks, hatchRechts, uitbouwLijst, dakInfo, oppWeergave, extraLabel, inhamLijst, vloerBuitenLijst){
+function tekenPlattegrondVerdieping(titel, breedte, diepte, hatchLinks, hatchRechts, uitbouwLijst, dakInfo, oppWeergave, extraLabel, inhamLijst, vloerBuitenLijst, vloer){
   if(isNaN(breedte) || isNaN(diepte) || breedte<=0 || diepte<=0) return null;
   uitbouwLijst = uitbouwLijst || [];
   const {wrap, canvasWrap} = tekeningBlok(titel);
@@ -5885,37 +5964,32 @@ function tekenPlattegrondVerdieping(titel, breedte, diepte, hatchLinks, hatchRec
   // Strook(en) onder 1,50 m gestippeld. Conventie plattegrond: voorgevel (VG) = ONDERRAND,
   // achtergevel = bovenrand, linkergevel = links, rechtergevel = rechts.
   // Dakhelft A ligt aan VG (nok evenwijdig) of LG (nok dwars).
-  const strook = (x, y, sw, sh, verticaal) => {
-    if(sw <= 0.5 || sh <= 0.5) return;
-    svg.appendChild(svgEl('rect', {x, y, width:sw, height:sh, fill:'none', stroke:'black','stroke-width':0.75,'stroke-dasharray':'3,2'}));
-    const t = svgEl('text', {x:x+sw/2, y:y+sh/2+(verticaal?0:3), 'text-anchor':'middle','font-size':tekstGrootte(), fill:'black'});
-    if(verticaal) t.setAttribute('writing-mode','tb');
-    t.textContent = '<1,50m';
-    svg.appendChild(t);
-  };
-  if(dakInfo && dakInfo.type === 'strook'){
-    const x1Px = Math.min(dakInfo.x1, dakInfo.span)*SCALE;
-    const x2Px = Math.min(dakInfo.x2, dakInfo.span)*SCALE;
-    if(dakInfo.as === 'breedte'){
-      strook(x0, y0, x1Px, h, true);                 // A = linkergevel
-      strook(x0+x2Px, y0, w-x2Px, h, true);          // B = rechtergevel
-    } else {
-      strook(x0, y0+h-x1Px, w, x1Px, false);         // A = voorgevel (onder)
-      strook(x0, y0, w, h-x2Px, false);              // B = achtergevel (boven)
-    }
-  } else if(dakInfo && dakInfo.type === 'rand'){
-    const l = dakInfo.links*SCALE, r = dakInfo.rechts*SCALE, v = dakInfo.voor*SCALE, a = dakInfo.achter*SCALE;
-    const iw = Math.max(w-l-r, 0), ih = Math.max(h-v-a, 0);
-    svg.appendChild(svgEl('rect', {x:x0+l, y:y0+a, width:iw, height:ih, fill:'none', stroke:'black','stroke-width':0.75,'stroke-dasharray':'3,2'}));
-    const t = svgEl('text', {x:x0+w/2, y:y0+a+11, 'text-anchor':'middle','font-size':tekstGrootte(), fill:'black'});
-    t.textContent = '≥1,50m binnen stippellijn';
-    svg.appendChild(t);
+  // De lijn springt om dakkapellen heen (zie lijn150Plattegrond).
+  const L150 = lijn150Plattegrond(vloer, breedte, diepte);
+  if(L150){
+    const X = v => x0 + v*SCALE, Y = v => y0 + h - v*SCALE, fs = tekstGrootte();
+    L150.lijnen.forEach(q=>svg.appendChild(svgEl('line', {x1:X(q[0]), y1:Y(q[1]), x2:X(q[2]), y2:Y(q[3]), stroke:'black','stroke-width':0.75,'stroke-dasharray':'3,2'})));
+    const label = (q, tekst, moet) => {
+      const bw = (q[2]-q[0])*SCALE, bh = (q[3]-q[1])*SCALE, staand = bh > bw, lang = tekst.length*fs*0.55;
+      if(Math.min(bw, bh) <= 0.5 || (!moet && (Math.min(bw, bh) < fs || Math.max(bw, bh) < lang))) return;
+      const t = svgEl('text', {x:X((q[0]+q[2])/2), y:Y((q[1]+q[3])/2) + (staand ? 0 : 3), 'text-anchor':'middle','font-size':fs, fill:'black'});
+      if(staand) t.setAttribute('writing-mode','tb');
+      t.textContent = tekst; svg.appendChild(t);
+    };
+    L150.labels.forEach(q=>label(q, '<1,50m', L150.labels.length === 1));
+    L150.stukken.forEach(q=>{ if(q.naam) label(q.r, q.naam, false); });
   }
 
   // vloer boven buitenlucht (boven een inham) over de strook heen tekenen, zodat het label leesbaar blijft
   if(vloerBuitenLijst && vloerBuitenLijst.length) ihTekenVloerBuitenInPlattegrond(svg, x0, y0, w, h, vloerBuitenLijst);
 
-  const opp = (oppWeergave!=null && !isNaN(oppWeergave)) ? oppWeergave : breedte*diepte;
+  // vloer onder dakkapellen / uitbouwdak hoort bij het vlak binnen de stippellijn, dus ook bij dit getal
+  const extra150 = L150 ? vloer.items.filter(it=>/\(extra vloer/.test(it.label)).reduce((t,it)=>t + it.opp, 0) : 0;
+  const opp = ((oppWeergave!=null && !isNaN(oppWeergave)) ? oppWeergave : breedte*diepte) + extra150;
+  if(extra150 > 0.005){
+    svg.appendChild(svgEl('text', {x:x0+w/2,y:y0+h/2-15,'text-anchor':'middle','font-size':tekstGrootte(),fill:'black'}));
+    svg.lastChild.textContent = `incl. ${extra150.toFixed(2)} m² ${/uitbouwdak/.test(vloer.items.filter(it=>it.opp > 0.005).map(it=>it.label).join()) ? 'dakkapel/uitbouw' : 'dakkapel'}`;
+  }
   svg.appendChild(svgEl('text', {x:x0+w/2,y:y0+h/2-2,'text-anchor':'middle','font-size':tekstGrootte(),fill:'black'}));
   svg.lastChild.textContent = `${opp.toFixed(2)} m²`;
   if(extraLabel){
@@ -7950,13 +8024,13 @@ function renderTekening(targetContainerId){
       let blok;
       if(v.id === 'zolder'){
         blok = tekenPlattegrondVerdieping(`${v.naam} (plattegrond)`, v.breedte, v.diepte, hatchL, hatchR, [], v.dakInfo, v.basis,
-          `zoldervloer op ${v.niveau.toFixed(2)} m`, undefined, alleInhamData().filter(d=>d.geldig && d.erboven==='zoldervloer'));
+          `zoldervloer op ${v.niveau.toFixed(2)} m`, undefined, alleInhamData().filter(d=>d.geldig && d.erboven==='zoldervloer'), v);
       } else {
         const titel = v.id==='bg' ? 'Begane grond (plattegrond)' : `${v.naam} (plattegrond)`;
         const ihAf = v.items.filter(it=>/\(buitenruimte\)$/.test(it.label)).reduce((t,it)=>t + it.opp, 0);
         blok = tekenPlattegrondVerdieping(titel, v.breedte, v.diepte, hatchL, hatchR, uitbouwLijstAlle.filter(d=>d.lagen>i), v.dakInfo, v.basis + ihAf, ihAf ? 'na aftrek inham' : undefined,
           alleInhamData().filter(d=>d.geldig && d.van <= i && d.tot >= i),
-          alleInhamData().filter(d=>d.geldig && d.erboven==='verdieping' && d.tot === i-1));
+          alleInhamData().filter(d=>d.geldig && d.erboven==='verdieping' && d.tot === i-1), v);
       }
       if(blok) container.appendChild(blok);
     });
@@ -11338,6 +11412,10 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     });
     return uit;
   }
+  function lijn150Vel(v, m){   // de 1,50m-lijn uit het rekenresultaat van deze verdieping
+    const w = naarWaarde(v), W = laatsteResultaat && laatsteResultaat.woon; if(!w || !W) return null;
+    return lijn150Plattegrond(W.vloeren.find(x => String(x.id) === w.replace(/^ev-/, '')), m.W, m.D);
+  }
   function velVlak(v){   // omhullende van het vel
     if(v === LOS) return { x:0, y:0, w:PAGINA_B, h:PAGINA_H };
     const m = maten(v); if(!m) return null;
@@ -11586,12 +11664,31 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
         for(let y = Math.ceil(r.y/100)*100; y < r.y+r.h; y += 100){ c.moveTo(r.x, y); c.lineTo(r.x+r.w, y); } c.stroke(); });
     }
     R.ih.forEach(r => { c.fillStyle = '#d9d5cc'; c.fillRect(r.x, r.y, r.w, r.h); });
+    const L150 = lijn150Vel(v, m);
+    if(L150){        // strook onder 1,50 m licht getint, met de stippellijn om dakkapellen heen
+      c.fillStyle = 'rgba(120,110,85,.13)'; L150.laag.forEach(q => c.fillRect(q[0]*100, -q[3]*100, (q[2]-q[0])*100, (q[3]-q[1])*100));
+      c.strokeStyle = '#8a4b00'; c.lineWidth = 2*u; c.setLineDash([7*u, 5*u]);
+      L150.lijnen.forEach(q => { c.beginPath(); c.moveTo(q[0]*100, -q[1]*100); c.lineTo(q[2]*100, -q[3]*100); c.stroke(); });
+      c.setLineDash([]);
+    }
     c.strokeStyle = '#2a2340'; c.lineWidth = 3*u;
     R.ub.forEach(r => c.strokeRect(r.x, r.y, r.w, r.h)); c.strokeRect(0, -D, W, D);
     c.strokeStyle = '#8a8470'; c.lineWidth = 1.5*u; R.ih.forEach(r => c.strokeRect(r.x, r.y, r.w, r.h));
     c.font = '600 ' + T + 'px -apple-system, "Segoe UI", Arial, sans-serif'; c.textBaseline = 'middle';
     c.fillStyle = '#8a8470'; c.textAlign = 'center';
     R.ub.concat(R.ih).forEach(r => c.fillText(r.naam, r.x + r.w/2, r.y + r.h/2, r.w));
+    if(L150){
+      const label = (q, t) => {
+        const w = (q[2]-q[0])*100, h = (q[3]-q[1])*100, staand = h > w;
+        c.save(); c.font = '600 ' + 11*u + 'px -apple-system, "Segoe UI", Arial, sans-serif';
+        if(Math.min(w, h) >= 11*u && Math.max(w, h) >= c.measureText(t).width + 4*u){
+          c.translate((q[0]+q[2])*50, -(q[1]+q[3])*50); if(staand) c.rotate(-Math.PI/2); c.fillText(t, 0, 0);
+        }
+        c.restore();
+      };
+      c.fillStyle = '#8a4b00';
+      L150.labels.forEach(q => label(q, '< 1,50 m')); L150.stukken.forEach(q => { if(q.naam) label(q.r, q.naam); });
+    }
     c.fillStyle = '#5a5446';
     const b = velVlak(v), onder = b.y + b.h;
     c.fillText('voorgevel (straat) · ' + Math.round(W) + ' cm', W/2, onder + T*1.1);
