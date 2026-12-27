@@ -7963,7 +7963,7 @@ function renderTekeningResultatenTabel(){
     } else if(r.tekst){
       html += `<tr><td>${r.label}</td><td colspan="4" class="waarde">${r.tekst}</td></tr>`;
     } else {
-      html += `<tr><td colspan="5" style="color:#7a3522;">${r.label}</td></tr>`;
+      html += `<tr><td colspan="5" style="color:${r.opm ? 'inherit' : '#7a3522'};">${r.opm ? r.label.replace(/&/g,'&amp;').replace(/</g,'&lt;') : r.label}</td></tr>`;
     }
   });
   html += '</tbody></table>';
@@ -8477,6 +8477,9 @@ function samenvattingRegelsVerzamelen(){
 
   // ---------- Leidinglengte warm tapwater (stempels in de schets) ----------
   if(typeof window.leidingSamenvattingRegels === 'function') window.leidingSamenvattingRegels(regels);
+
+  // ---------- Opmerkingen tijdens de opname ----------
+  if(typeof window.opmerkingenRegels === 'function') window.opmerkingenRegels(regels);
 
   // ---------- Totalen schil (één blok aan het eind, niet meer tussen de lijsten) ----------
   kop('Schil — totalen');
@@ -9352,6 +9355,7 @@ function verzamelInvoerData(){
 
   if(typeof ruimtesNaarInvoer === 'function') ruimtesNaarInvoer(push);
   if(typeof window.schetsNaarInvoer === 'function') window.schetsNaarInvoer(push);   // stempels per verdieping
+  if(typeof window.opmerkingenNaarInvoer === 'function') window.opmerkingenNaarInvoer(push);
 
   [...UITGEZET.entries()].forEach(([vlak, reden], i)=>{ push('Uitgezet', i+1, 'vlak', vlak); push('Uitgezet', i+1, 'reden', reden); });
   [...GEKOPIEERD.entries()].forEach(([sleutel, tijd], i)=>{ push('Gekopieerd', i+1, 'regel', sleutel); push('Gekopieerd', i+1, 'tijd', tijd); });
@@ -9624,6 +9628,7 @@ function vulInvoerDataIn(rows, vanSessie){
   if(typeof updateDakkapelDaktypeHint==='function') updateDakkapelDaktypeHint();
   herbereken();
   if(typeof window.schetsUitInvoer === 'function') window.schetsUitInvoer(groepen, vanSessie);
+  if(typeof window.opmerkingenUitInvoer === 'function') window.opmerkingenUitInvoer(groepen);
 }
 
 function xlsxKolomBreedtes(aoa){
@@ -10991,7 +10996,7 @@ function autosaveLijst(){
   catch(_) { return []; }
 }
 function autosaveHeeftInhoud(rows){
-  return (rows || []).some(r => ['lengte','breedte','beukmaat','diepte'].includes(r.veld) && String(r.waarde ?? '').trim() !== '');
+  return (rows || []).some(r => (r.sectie === 'Opmerking' || ['lengte','breedte','beukmaat','diepte'].includes(r.veld)) && String(r.waarde ?? '').trim() !== '');
 }
 function autosaveNu(){
   autosaveVuil = false;
@@ -12629,6 +12634,8 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   }
   function zetUit(){ if(rec) spoel(); stop(); aan = false; balk.hidden = true; document.querySelectorAll('input[data-sp-im]').forEach(e => { const v = e.dataset.spIm; if(v) e.setAttribute('inputmode', v); else e.removeAttribute('inputmode'); delete e.dataset.spIm; }); knopBij(); if(document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); }
 
+  window.spraakPauze = () => { if(rec){ spoel(); stop(); } if(aan) meld('Microfoon uit', 'Tik een veld aan om verder te gaan.'); return aan; };
+
   // ---------- bediening ----------
   knop.addEventListener('click', () => aan ? zetUit() : zetAan());
   el('sp-dicht').addEventListener('click', zetUit);
@@ -12642,6 +12649,116 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   // schets, 3D en foto hebben een eigen scherm: daar luisteren we niet
   new MutationObserver(() => { const weg = !el('sk-laag').hidden; knop.style.display = weg ? 'none' : ''; if(weg && aan) zetUit(); }).observe(el('sk-laag'), { attributes:true, attributeFilter:['hidden'] });
   document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && rec){ spoel(); stop(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan.'); } });
+})();
+</script>
+<!-- ============================================================
+     OPMERKINGEN — vrije notities tijdens de opname, getypt of ingesproken ("dak achter 40 mm isolatie").
+     Knop zichtbaar bij Invoer, Schets en 3D. Komen in de samenvatting (Tekening-tab, PDF, Excel) en in 'Invoer'.
+     ============================================================ -->
+<style>
+  #op-knop{ position:fixed; right:12px; bottom:calc(238px + env(safe-area-inset-bottom)); z-index:10003; width:56px; height:56px; border-radius:50%; padding:0; font-size:1.4rem;
+    background:#fff; border:2px solid #2a2340; box-shadow:0 4px 14px rgba(30,20,60,.3); cursor:pointer; touch-action:manipulation; }
+  #op-knop.boven{ bottom:auto; right:calc(8px + env(safe-area-inset-right)); top:calc(4px + env(safe-area-inset-top)); width:44px; height:44px; font-size:1.15rem; box-shadow:none; }      /* schets en 3D: in de bovenbalk, niet over de plattegrond */
+  #sk-schets-venster .sk-kop, #sk3-venster .sk-kop{ padding-right:64px; }
+  #op-knop span{ position:absolute; right:-4px; top:-4px; min-width:22px; height:22px; padding:0 5px; border-radius:11px; background:#2a2340; color:#fff; font-size:.75rem; font-weight:700; line-height:22px; }
+  #op-knop span:empty{ display:none; }
+  #op-laag{ position:fixed; inset:0; z-index:2147483001; background:rgba(30,20,60,.45); display:flex; align-items:flex-start; justify-content:center; padding:max(10px, env(safe-area-inset-top)) 10px 10px; }
+  #op-laag[hidden]{ display:none; }
+  .op-venster{ width:100%; max-width:560px; max-height:calc(100dvh - 24px); overflow-y:auto; background:#fff; border-radius:14px; padding:12px 14px 14px; box-shadow:0 12px 40px rgba(30,20,60,.4); }
+  .op-kop{ display:flex; align-items:center; justify-content:space-between; font-weight:700; }
+  .op-kop button{ width:44px; height:44px; border:0; background:none; font-size:1.15rem; cursor:pointer; }
+  #op-tekst{ width:100%; min-height:92px; padding:10px; border:1px solid #b9aede; border-radius:9px; font:inherit; font-size:1.05rem; resize:vertical; box-sizing:border-box; }
+  #op-tekst.luistert{ border-color:#d9480f; box-shadow:0 0 0 3px rgba(217,72,15,.2); }
+  .op-knoppen{ display:flex; gap:8px; margin-top:8px; }
+  .op-knoppen button{ flex:1; min-height:48px; border-radius:9px; font-size:.95rem; font-weight:600; cursor:pointer; border:1px solid #2a2340; background:#fff; color:#2a2340; }
+  #op-mic.luistert{ background:#d9480f; border-color:#d9480f; color:#fff; } #op-bewaar{ background:#2a2340 !important; color:#fff !important; }
+  #op-melding{ font-size:.8rem; color:#8f3a05; margin-top:6px; } #op-melding:empty{ display:none; }
+  .op-rij{ display:flex; align-items:center; gap:6px; border-top:1px solid #e8e3f3; }
+  .op-rij .op-t{ flex:1; text-align:left; padding:11px 0; border:0; background:none; font:inherit; font-size:.92rem; color:#1d1a29; cursor:pointer; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .op-rij .op-weg{ width:42px; height:42px; border:1px solid #d8d2c4; border-radius:7px; background:#fff; color:#8a4b00; cursor:pointer; }
+  @media print{ #op-knop, #op-laag{ display:none !important; } }
+</style>
+<button type="button" id="op-knop" title="Opmerkingen" aria-label="Opmerkingen">📝<span id="op-aantal"></span></button>
+<div id="op-laag" hidden role="dialog" aria-label="Opmerkingen"><div class="op-venster">
+  <div class="op-kop"><span id="op-titel">Opmerking</span><button type="button" id="op-dicht" aria-label="Sluiten">✕</button></div>
+  <textarea id="op-tekst" placeholder="Bijv. dak achter 40 mm isolatie" aria-label="Opmerking"></textarea>
+  <div id="op-melding" role="status"></div>
+  <div class="op-knoppen"><button type="button" id="op-mic">🎤 Inspreken</button><button type="button" id="op-bewaar">✓ Bewaar</button></div>
+  <div id="op-lijst" style="margin-top:12px;"></div>
+</div></div>
+<script>
+(function(){
+  const el = id => document.getElementById(id), laag = el('op-laag'), veld = el('op-tekst'), mic = el('op-mic');
+  const Herkenner = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let lijst = [], bewerk = -1;      // lijst = teksten; bewerk = nummer dat je aan het wijzigen bent
+  const net = t => { t = String(t).replace(/[ \t]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  function alles(){      // ook wat nog niet bewaard is, zodat er niets verloren gaat als Safari de pagina herlaadt
+    const t = net(veld.value), l = lijst.slice(); if(t && !laag.hidden){ if(bewerk >= 0) l[bewerk] = t; else l.push(t); } return l;
+  }
+  function plan(){ if(typeof autosavePlan === 'function') autosavePlan(); }
+  function verversTabel(){ const p = el('panel-tekening'); if(p && p.style.display !== 'none' && typeof renderTekeningResultatenTabel === 'function') renderTekeningResultatenTabel(); }
+  function toon(){
+    el('op-aantal').textContent = lijst.length || ''; el('op-titel').textContent = bewerk >= 0 ? 'Opmerking ' + (bewerk + 1) + ' wijzigen' : 'Nieuwe opmerking';
+    const doel = el('op-lijst'); doel.textContent = '';
+    lijst.forEach((t, i) => {
+      const d = document.createElement('div'); d.className = 'op-rij';
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'op-t'; a.textContent = (i + 1) + '. ' + t; a.title = 'Tik om te wijzigen'; if(i === bewerk) a.style.fontWeight = 700;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'op-weg'; b.textContent = '✕'; b.setAttribute('aria-label', 'Opmerking ' + (i + 1) + ' weghalen');
+      a.onclick = () => { bewaar(); bewerk = i; veld.value = lijst[i]; toon(); };
+      b.onclick = () => { if(!confirm('Deze opmerking weghalen?\n\n' + t)) return; if(bewerk === i){ stopLuisteren(); veld.value = ''; bewerk = -1; } else if(bewerk > i) bewerk--; lijst.splice(i, 1); toon(); plan(); };
+      d.append(a, b); doel.append(d);
+    });
+  }
+  function bewaar(){
+    stopLuisteren(); const t = net(veld.value);
+    if(t){ if(bewerk >= 0) lijst[bewerk] = t; else lijst.push(t); }      // leeggemaakt? dan blijft de oude staan; weghalen kan met ✕
+    veld.value = ''; bewerk = -1; toon(); plan();
+  }
+
+  // ---------- inspreken: vrije tekst, precies zoals gehoord ----------
+  let rec = null, stilte = null, snel = 0, graag = false;
+  function stopLuisteren(){ const r = rec; rec = null; clearTimeout(stilte); if(r){ try { r.abort(); } catch(_) {} } mic.classList.remove('luistert'); veld.classList.remove('luistert'); mic.textContent = '🎤 Inspreken'; }
+  function klok(){ clearTimeout(stilte); stilte = setTimeout(stopLuisteren, 60000); }
+  function luister(){
+    const r = new Herkenner(), begin = Date.now(), basis = veld.value.trim(); rec = r;
+    r.lang = 'nl-NL'; r.continuous = true; r.interimResults = true;
+    r.onresult = ev => { if(rec !== r) return; klok(); let t = ''; for(let i = 0; i < ev.results.length; i++) t += ' ' + ev.results[i][0].transcript; veld.value = net(basis + ' ' + t); veld.scrollTop = veld.scrollHeight; plan(); };
+    r.onerror = ev => { if(rec !== r || ev.error === 'no-speech' || ev.error === 'aborted') return; stopLuisteren();
+      el('op-melding').textContent = ev.error === 'not-allowed' ? 'Geef de microfoon toestemming voor deze pagina. Typen kan altijd.' : ev.error === 'network' ? 'Inspreken heeft hier internet nodig. Typen kan altijd.' : 'Inspreken lukt nu niet (' + ev.error + '). Typen kan altijd.'; };
+    r.onend = () => { if(rec !== r) return; snel = Date.now() - begin < 700 ? snel + 1 : 0; if(snel > 4){ stopLuisteren(); el('op-melding').textContent = 'Inspreken valt steeds stil. Typen kan altijd.'; return; } setTimeout(() => { if(rec === r) luister(); }, 200); };
+    try { r.start(); } catch(_) { stopLuisteren(); el('op-melding').textContent = 'Tik nog eens op 🎤.'; return; }
+    mic.classList.add('luistert'); veld.classList.add('luistert'); mic.textContent = '⏹ Stop';
+  }
+  function begin(){
+    el('op-melding').textContent = '';
+    if(!Herkenner){ el('op-melding').textContent = 'Deze browser kan niet meeluisteren. Gebruik Safari, of typ de opmerking.'; return; }
+    snel = 0; klok(); luister();
+  }
+  mic.addEventListener('click', () => { if(rec){ stopLuisteren(); graag = false; } else { graag = true; begin(); } });
+  veld.addEventListener('pointerdown', () => { if(rec) stopLuisteren(); });      // zelf verbeteren: niet door je getyp heen praten
+  veld.addEventListener('input', () => { if(rec) stopLuisteren(); });
+
+  function open(){
+    const spraak = window.spraakPauze ? window.spraakPauze() : false;
+    veld.value = ''; bewerk = -1; el('op-melding').textContent = ''; laag.hidden = false; toon();
+    if(spraak || graag) setTimeout(() => { if(!laag.hidden && !rec && !veld.value) begin(); }, spraak ? 250 : 0);      // je was al aan het inspreken: meteen luisteren
+  }
+  function sluit(){ bewaar(); laag.hidden = true; verversTabel(); }
+  el('op-knop').addEventListener('click', open);
+  el('op-dicht').addEventListener('click', sluit); el('op-bewaar').addEventListener('click', sluit);
+  laag.addEventListener('click', e => { if(e.target === laag) sluit(); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && !laag.hidden){ e.stopImmediatePropagation(); sluit(); } }, true);
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden'){ if(rec) stopLuisteren(); if(!laag.hidden && typeof autosaveNu === 'function') autosaveNu(); } });
+  // bij de foto-tool niet in de weg zitten
+  const plek = () => { el('op-knop').style.display = document.querySelector('#sk-schakel [data-weergave=foto].aan') ? 'none' : ''; el('op-knop').classList.toggle('boven', !el('sk-laag').hidden); };
+  new MutationObserver(plek).observe(el('sk-schakel'), { attributes:true, subtree:true, attributeFilter:['class'] });
+
+  // ---------- samenvatting, Excel en automatisch bewaren ----------
+  window.opmerkingenRegels = regels => { const l = alles(); if(!l.length) return; regels.push({ kop:'Opmerkingen tijdens de opname', kleur:'vloer' });
+    l.forEach((t, i) => regels.push({ soort:'info', opm:true, label:(i + 1) + '. ' + t.replace(/[‘’]/g, "'").replace(/[“”]/g, '"'), getal:null, eenheid:'', tekst:'', kleur:'vloer' })); };
+  window.opmerkingenNaarInvoer = push => alles().forEach((t, i) => push('Opmerking', i + 1, 'tekst', t));
+  window.opmerkingenUitInvoer = groepen => { lijst = groepen.filter(g => g.sectie === 'Opmerking' && String(g.velden.tekst || '').trim()).sort((a, b) => a.index - b.index).map(g => String(g.velden.tekst)); bewerk = -1; toon(); };
+  toon();
 })();
 </script>
 <!-- ============================================================
