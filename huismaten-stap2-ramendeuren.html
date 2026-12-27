@@ -5931,7 +5931,7 @@ function tekenUitbouwProtrusiesPlattegrond(svg, x0, y0, w, h, uitbouwLijst){
   });
 }
 
-function tekenPlattegrondVerdieping(titel, breedte, diepte, hatchLinks, hatchRechts, uitbouwLijst, dakInfo, oppWeergave, extraLabel, inhamLijst, vloerBuitenLijst, vloer){
+function tekenPlattegrondVerdieping(titel, breedte, diepte, hatchLinks, hatchRechts, uitbouwLijst, dakInfo, oppWeergave, extraLabel, inhamLijst, vloerBuitenLijst, vloer, laag){
   if(isNaN(breedte) || isNaN(diepte) || breedte<=0 || diepte<=0) return null;
   uitbouwLijst = uitbouwLijst || [];
   const {wrap, canvasWrap} = tekeningBlok(titel);
@@ -6047,8 +6047,63 @@ function tekenPlattegrondVerdieping(titel, breedte, diepte, hatchLinks, hatchRec
   svg.appendChild(svgEl('text', {x:x0+w/2,y:y0+h+13+(extraOnder>0?extraOnder*SCALE+kM1:0),'text-anchor':'middle','font-size':tekstGrootte(),fill:'black'}));
   svg.lastChild.textContent = '↑ voorgevel';
 
+  if(laag && typeof window.schetsOpPlattegrond === 'function'){
+    try { tekenStempelsOpPlattegrond(svg, x0, y0, w, h, window.schetsOpPlattegrond(laag), (extraLabel ? 11 : 0), extra150 > 0.005); }
+    catch(e){ console.error('Stempels niet op de plattegrond gezet:', e); }
+  }
   canvasWrap.appendChild(svg);
   return wrap;
+}
+
+// Keuken, badkamer, ketel e.d. uit de schets op de plattegrond 1:100: icoontje op zijn plek,
+// met een stippellijn (en de maat) naar de muur of het dak waarvandaan is gemeten.
+// Icoontjes en maten zoeken zelf een vrij plekje, zodat ze de m² en elkaar niet bedekken.
+function tekenStempelsOpPlattegrond(svg, x0, y0, w, h, lijst, onderExtra, bovenExtra){
+  if(!lijst.length) return;
+  const fs = tekstGrootte(), k = PRINT_MODE ? 1 : 2, X = cm => x0 + cm/100*SCALE, Y = cm => y0 + h - cm/100*SCALE;
+  const voeg = (tag, a, t) => { const e = svgEl(tag, a); if(t) e.textContent = t; svg.appendChild(e); };
+  const bezet = [{ x:x0 + w/2 - fs*3.2, y:y0 + h/2 - 2 - fs - (bovenExtra ? 13 : 0), w:fs*6.4, h:fs*1.3 + onderExtra + (bovenExtra ? 13 : 0) }], lijnen = [];
+  const overlap = (a, b) => Math.max(0, Math.min(a.x+a.w, b.x+b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y+a.h, b.y+b.h) - Math.max(a.y, b.y));
+  const kies = opties => {      // [x-midden, y-midden, b, h]: eerste plek met de minste overlap, liefst binnen de muren
+    let best = null;
+    opties.forEach(([cx, cy, bw, bh], i) => {
+      const r = { x:cx - bw/2, y:cy - bh/2, w:bw, h:bh };
+      const kost = bezet.reduce((s, q) => s + overlap(r, q)*3, 0) + lijnen.reduce((s, q) => s + overlap(r, q)*2, 0) + (bw*bh - overlap(r, { x:x0, y:y0, w, h })) + i*0.01;
+      if(!best || kost < best.kost) best = { ...r, kost };
+    });
+    bezet.push(best); return best;
+  };
+  const P = lijst.map(s => ({ s, x:X(s.x), y:Y(s.y) })), dot = 0.9*k, half = 0.6*k;
+  P.forEach(p => { bezet.push({ x:p.x - dot, y:p.y - dot, w:dot*2, h:dot*2 });
+    const langs = (v, a, b) => Math.abs(v - a) < k ? a + 1.5*k : Math.abs(v - b) < k ? b - 1.5*k : v;      // hangt hij tegen de muur: lijn er net naast
+    p.l = p.s.lijnen.map(q => { const x1 = q.hor ? p.x : langs(p.x, x0, x0 + w), y1 = q.hor ? langs(p.y, y0, y0 + h) : p.y, x2 = q.hor ? X(q.tot) : x1, y2 = q.hor ? y1 : Y(q.tot);
+      lijnen.push({ x:Math.min(x1, x2) - half, y:Math.min(y1, y2) - half, w:Math.abs(x2 - x1) + half*2, h:Math.abs(y2 - y1) + half*2 }); return { ...q, x1, y1, x2, y2 }; }); });
+  P.forEach(p => p.l.forEach(q => {
+    const kl = p.s.st.c, e = 1.1*k;
+    voeg('line', { x1:q.x1, y1:q.y1, x2:q.x2, y2:q.y2, stroke:kl, 'stroke-width':0.4*k, 'stroke-dasharray':(0.7*k) + ',' + (0.9*k) });
+    voeg('line', q.hor ? { x1:q.x2, y1:q.y2 - e, x2:q.x2, y2:q.y2 + e, stroke:kl, 'stroke-width':0.4*k } : { x1:q.x2 - e, y1:q.y2, x2:q.x2 + e, y2:q.y2, stroke:kl, 'stroke-width':0.4*k });
+  }));
+  P.forEach(p => {      // icoontje met afkorting
+    const st = p.s.st, f = fs*0.95, bw = f*(1.9 + st.a.length*0.72), bh = f*1.45, dx = bw/2 + dot*1.6, dy = bh/2 + dot*1.6;
+    const r = kies([[p.x, p.y - dy], [p.x, p.y + dy], [p.x + dx, p.y], [p.x - dx, p.y], [p.x + dx, p.y - dy], [p.x - dx, p.y - dy], [p.x + dx, p.y + dy], [p.x - dx, p.y + dy]].map(q => [...q, bw, bh]));
+    voeg('rect', { x:r.x, y:r.y, width:bw, height:bh, fill:'white', stroke:st.c, 'stroke-width':0.35*k });
+    const ix = r.x + f*0.85, iy = r.y + bh/2;
+    if(st.ico) voeg('text', { x:ix, y:iy + f*0.34, 'text-anchor':'middle', 'font-size':f*0.95, fill:'black' }, st.ico);
+    else { const b = []; for(let i = 0; i <= 10; i++){ const a = Math.PI*(1 - i/10); b.push((ix + Math.cos(a)*f*0.42).toFixed(2) + ',' + (iy + f*0.25 - Math.sin(a)*f*0.5).toFixed(2)); }
+      voeg('polygon', { points:b.join(' '), fill:'none', stroke:st.c, 'stroke-width':0.35*k }); }
+    voeg('text', { x:r.x + f*1.62, y:iy + f*0.34, 'text-anchor':'start', 'font-size':f*0.92, fill:st.c }, st.a);
+  });
+  P.forEach(p => p.l.forEach(q => {      // maten bij de stippellijnen, in meters net als de maatlijnen
+    const t = maatGetal(q.cm/100) + (q.dak ? ' tot dak' : ''), f = fs*0.82, bw = t.length*f*0.5, bh = f*1.1, o = [];
+    const binnen = v => p.x > x0 - k && p.x < x0 + w + k && bw + 2.4*k < w ? Math.max(x0 + bw/2 + 1.2*k, Math.min(x0 + w - bw/2 - 1.2*k, v)) : v;      // niet over de muur heen
+    [0.5, 0.35, 0.65, 0.2, 0.8].forEach(d => { const mx = q.x1 + (q.x2 - q.x1)*d, my = q.y1 + (q.y2 - q.y1)*d;
+      if(q.hor) o.push([binnen(mx), my - bh/2 - half], [binnen(mx), my + bh/2 + half]); else o.push([mx + bw/2 + half*1.5, my], [mx - bw/2 - half*1.5, my]); });
+    const r = kies(o.map(z => [...z, bw, bh]));
+    voeg('rect', { x:r.x, y:r.y, width:bw, height:bh, fill:'white', stroke:'none' });
+    voeg('text', { x:r.x + bw/2, y:r.y + bh*0.78, 'text-anchor':'middle', 'font-size':f, fill:p.s.st.c }, t);
+  }));
+  P.forEach(p => { const n = 12, b = []; for(let i = 0; i < n; i++) b.push((p.x + Math.cos(i/n*6.2832)*dot).toFixed(2) + ',' + (p.y + Math.sin(i/n*6.2832)*dot).toFixed(2));
+    voeg('polygon', { points:b.join(' '), fill:p.s.st.c, stroke:'white', 'stroke-width':0.2*k }); });
 }
 
 // Zelfde als tekenDakkapelOpDriehoek, maar dan voor het ASYMMETRISCHE profiel: de twee dakvlakken
@@ -8033,13 +8088,13 @@ function renderTekening(targetContainerId){
       let blok;
       if(v.id === 'zolder'){
         blok = tekenPlattegrondVerdieping(`${v.naam} (plattegrond)`, v.breedte, v.diepte, hatchL, hatchR, [], v.dakInfo, v.basis,
-          `zoldervloer op ${v.niveau.toFixed(2)} m`, undefined, alleInhamData().filter(d=>d.geldig && d.erboven==='zoldervloer'), v);
+          `zoldervloer op ${v.niveau.toFixed(2)} m`, undefined, alleInhamData().filter(d=>d.geldig && d.erboven==='zoldervloer'), v, 'zolder');
       } else {
         const titel = v.id==='bg' ? 'Begane grond (plattegrond)' : `${v.naam} (plattegrond)`;
         const ihAf = v.items.filter(it=>/\(buitenruimte\)$/.test(it.label)).reduce((t,it)=>t + it.opp, 0);
         blok = tekenPlattegrondVerdieping(titel, v.breedte, v.diepte, hatchL, hatchR, uitbouwLijstAlle.filter(d=>d.lagen>i), v.dakInfo, v.basis + ihAf, ihAf ? 'na aftrek inham' : undefined,
           alleInhamData().filter(d=>d.geldig && d.van <= i && d.tot >= i),
-          alleInhamData().filter(d=>d.geldig && d.erboven==='verdieping' && d.tot === i-1), v);
+          alleInhamData().filter(d=>d.geldig && d.erboven==='verdieping' && d.tot === i-1), v, v.id==='bg' ? 'bg' : 'v' + i);
       }
       if(blok) container.appendChild(blok);
     });
@@ -11359,7 +11414,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
 (function(){
   // ---------- vaste gegevens ----------
   const PAGINA_B = 1200, PAGINA_H = 1700;            // los vel in 'wereld'-eenheden (staand, A-verhouding)
-  const LOS = 'los';
+  const LOS = 'los', ALLE = 'alle';                  // ALLE = overzicht met alle verdiepingen naast elkaar, geen eigen vel
   const SLEUTEL = pad => 'huismaten-schets-v1:' + (pad || '-');
   const STEMPELS = {
     k:   { ico:'🍳', a:'K',   n:'keuken',                  c:'#b5482a', kort:'Keuken',   tip:'Tik op de plek van de keukenkraan' },
@@ -11383,7 +11438,9 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   let geladenPad = null, geladen = false;
   let concept = {};        // op tabblad Deuren, ramen en installatie half ingevulde ketel/keuken/badkamer: {k:[{v,b,bv,d,dv}], ...}
   let wachtend = null;     // schets zonder project uit een eerdere keer: pas gebruiken na bevestiging
-  let vel = 'bg';
+  let vel = 'bg', velGekozen = false;      // zolang je zelf niets koos, opent de schets met alle verdiepingen
+  let tegelMaat = 1;       // tekst en stempels kleiner als de verdiepingen klein in beeld staan
+  let tegels = [];         // plek van elke verdieping in het overzicht: {v, ox, oy, b}
   let gereedschap = 'pen', kleur = '#1c1c1e', dikteIdx = 0, stempelKeuze = null;
   let detailOpen = false;
   let vingerTekent = window.matchMedia('(max-width:640px)').matches;   // telefoon: geen Pencil, dus standaard aan
@@ -11405,6 +11462,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   }
   function velNaam(v, lang){
     if(v === LOS) return 'Los vel';
+    if(v === ALLE) return 'Alles';
     if(v === 'bg') return lang ? 'Begane grond' : 'BG';
     if(v === 'zolder') return 'Zolder';
     return lang ? 'Verdieping ' + v.slice(1) : 'V' + v.slice(1);
@@ -11647,6 +11705,9 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   window.schetsLeiding = berekenLeiding;
   window.schetsStempels = () => (pasAlleAf(), actueel()).filter(it => it.t === 's' && it.v !== LOS && isLaag(it.v)).map(it => ({ ...it, plek: plaats(it), stempel: STEMPELS[it.k] })).filter(x => x.plek);
   window.schetsVerschuiving = verschuiving;
+  // Voor de plattegronden 1:100: stempels van een verdieping met hun ingevulde afstanden (cm, x vanaf links, y vanaf voor)
+  window.schetsOpPlattegrond = v => (pasAlleAf(), actueel()).filter(it => it.t === 's' && it.v === v && isLaag(v)).map(it => ({ k:it.k, st:STEMPELS[it.k], x:it.x, y:-it.y,
+    lijnen: ['b','d'].map(as => { const w = meetwaarde(it, as), k = w ? kantVan(it, as) : null; return k ? { hor: as === 'b', tot: as === 'b' ? k.pos : -k.pos, cm:w, dak:k.dak } : null; }).filter(Boolean) }));
 
   // Regels voor PDF, Excel en de resultatentabel
   window.leidingSamenvattingRegels = function(regels){
@@ -11776,9 +11837,11 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     const u = S.st/0.68, kl = STEMPELS[it.k].c;
     ['b','d'].forEach(as => {
       const w = meetwaarde(it, as), k = w ? kantVan(it, as) : null; if(!k) return;      // 0 cm: hangt tegen de muur, geen lijn nodig
-      const hor = as === 'b', x2 = hor ? k.pos : it.x, y2 = hor ? it.y : k.pos;
-      c.save(); c.strokeStyle = kl; c.lineWidth = 1.6*u; c.setLineDash([]);
-      c.beginPath(); c.moveTo(it.x, it.y); c.lineTo(x2, y2);
+      const hor = as === 'b', M = maten(it.v), W = M.W*100, D = M.D*100, langs = (p, a, b) => Math.abs(p - a) < 3*u ? a + 5*u : Math.abs(p - b) < 3*u ? b - 5*u : p;
+      const lx = hor ? it.x : langs(it.x, 0, W), ly = hor ? langs(it.y, -D, 0) : it.y;      // hangt hij tegen de muur: lijn er net naast, anders zie je hem niet
+      const x2 = hor ? k.pos : lx, y2 = hor ? ly : k.pos;
+      c.save(); c.strokeStyle = kl; c.lineWidth = 2*u; c.setLineDash([2.5*u, 4*u]);      // gestippeld tot de muur, met een dicht streepje op het eind
+      c.beginPath(); c.moveTo(lx, ly); c.lineTo(x2, y2); c.stroke(); c.setLineDash([]); c.lineWidth = 1.6*u; c.beginPath();
       if(hor){ c.moveTo(x2, y2 - 6*u); c.lineTo(x2, y2 + 6*u); } else { c.moveTo(x2 - 6*u, y2); c.lineTo(x2 + 6*u, y2); } c.stroke();
       const t = nl(w, w % 1 ? 1 : 0) + (k.dak ? ' tot dak' : ''); c.font = '700 ' + 12*u + 'px -apple-system, "Segoe UI", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       const b = c.measureText(t).width + 6*u, m = maten(it.v), zij = it.x > m.W*50 ? -1 : 1;      // tekst aan de kant met de meeste ruimte
@@ -11835,6 +11898,37 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     c.restore();
   }
 
+  // Overzicht: verdiepingen in een rooster, zo groot als het scherm toelaat; ruimte ertussen voor maten en naam
+  function maakTegels(w, h){
+    const l = lagenNu().map(v => ({ v, b: velVlak(v) })).filter(x => x.b); tegels = []; if(!l.length) return null;
+    const cw = Math.max(...l.map(x => x.b.w)), ch = Math.max(...l.map(x => x.b.h)), smal = w < 640, gx = smal ? 40 : 56, boven = smal ? 24 : 46, onder = smal ? 34 : 46, voet = 30;
+    let best = null;
+    for(let k = 1; k <= l.length; k++){
+      const rij = Math.ceil(l.length / k), s = Math.min((w/k - gx) / cw, ((h - voet)/rij - boven - onder) / ch);
+      if(!best || s > best.s + 1e-6) best = { k, rij, s };
+    }
+    tegelMaat = Math.max(0.6, Math.min(1, Math.min(...l.map(x => x.b.w))*best.s / 190));
+    const s = Math.max(0.02, best.s), tw = cw*s + gx, th = ch*s + boven + onder;
+    l.forEach((x, i) => { const r = Math.floor(i / best.k), inRij = Math.min(best.k, l.length - r*best.k), k = i % best.k;
+      const px = (w - inRij*tw)/2 + k*tw + (tw - x.b.w*s)/2, py = Math.max(0, (h - voet - best.rij*th)/2) + r*th + boven + (ch - x.b.h)*s;
+      tegels.push({ v:x.v, b:x.b, ox: px/s - x.b.x, oy: py/s - x.b.y }); });
+    return s;
+  }
+  function tegelOnder(pt){
+    const m = 24 / view.s;
+    return tegels.find(q => pt.x >= q.ox + q.b.x - m && pt.x <= q.ox + q.b.x + q.b.w + m && pt.y >= q.oy + q.b.y - m && pt.y <= q.oy + q.b.y + q.b.h + m*1.8) || null;
+  }
+  function tekenOverzicht(){
+    const S = stijl('bg', view.s), u = tegelMaat / view.s; S.st *= tegelMaat;
+    tegels.forEach(q => {
+      ctx.save(); ctx.translate(q.ox, q.oy);
+      tekenContour(ctx, q.v, true, u); tekenItems(ctx, q.v, S);
+      ctx.font = '700 ' + 15*u + 'px -apple-system, "Segoe UI", Arial, sans-serif'; ctx.fillStyle = '#2a2340'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(velNaam(q.v, true), maten(q.v).W*50, q.b.y + q.b.h + 34*u);
+      ctx.restore();
+    });
+  }
+
   function tekenAlles(){
     ctx.setTransform(1,0,0,1,0,0);
     ctx.fillStyle = vel === LOS ? '#d9d5cc' : '#efece4'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -11846,7 +11940,8 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
       ctx.fillStyle = '#cfcabe';     // stippenraster als hulp (komt niet in de export)
       const st = 40, r = Math.max(1.2, 1.6 / view.s);
       for(let y = st; y < PAGINA_H; y += st) for(let x = st; x < PAGINA_B; x += st) ctx.fillRect(x - r/2, y - r/2, r, r);
-    } else if(maten(vel)) tekenContour(ctx, vel, true, 1/view.s);
+    } else if(vel === ALLE && tegels.length){ tekenOverzicht(); return; }
+    else if(maten(vel)) tekenContour(ctx, vel, true, 1/view.s);
     else {
       ctx.setTransform(dpr,0,0,dpr,0,0); ctx.fillStyle = '#5a5446'; ctx.textAlign = 'center'; ctx.font = '600 15px -apple-system, "Segoe UI", Arial, sans-serif';
       ctx.fillText('Vul eerst de beukmaat en diepte in', cv.width/dpr/2, cv.height/dpr/2 - 12);
@@ -11865,6 +11960,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     if(cv.width !== nw || cv.height !== nh){ cv.width = nw; cv.height = nh; if(!viewZelf) viewKlaar = false; }
     if(!viewKlaar){
       if(vel === LOS){ const s = Math.min((w - 30) / PAGINA_B, 1.4); view = { s, ox: (w - PAGINA_B*s) / 2, oy: 15 }; }
+      else if(vel === ALLE) view = { s: maakTegels(w, h) || 1, ox:0, oy:0 };
       else {
         const b = velVlak(vel) || { x:0, y:0, w:100, h:100 }, ml = 34, mb = 62;   // ruimte voor de maten en de hint
         const s = Math.max(0.02, Math.min((w - 2*ml) / b.w, (h - 46 - mb) / b.h));
@@ -11895,7 +11991,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     else if(h.op === 'del'){ for(let j = h.weg.length - 1; j >= 0; j--) items.splice(h.weg[j][0], 0, h.weg[j][1]); v = h.weg[0][1].v; }   // precies omgekeerd terugzetten
     else if(h.op === 'clear'){ items = h.items.slice(); if(h.inst) inst = h.inst; v = h.v; }
     gewijzigd();
-    if(v && v !== vel) kiesVel(v); else tekenAlles();   // laten zien wat er is teruggezet
+    if(v && v !== vel && !(vel === ALLE && isLaag(v))) kiesVel(v); else tekenAlles();   // laten zien wat er is teruggezet
   }
 
   // gum / vastpakken: wat ligt er onder dit punt?
@@ -11926,9 +12022,9 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     }
     if(iets) tekenAlles();
   }
-  function stempelOnder(pt){
-    const S = stijl(vel, view.s), tol = 5 / view.s;
-    for(let i = items.length - 1; i >= 0; i--) if(items[i].t === 's' && items[i].v === vel && raakt(items[i], pt.x, pt.y, tol, S)) return items[i];
+  function stempelOnder(pt, v){
+    v = v || vel; const S = stijl(v, view.s), tol = 5 / view.s; if(vel === ALLE) S.st *= tegelMaat;
+    for(let i = items.length - 1; i >= 0; i--) if(items[i].t === 's' && items[i].v === v && raakt(items[i], pt.x, pt.y, tol, S)) return items[i];
     return null;
   }
 
@@ -11939,8 +12035,20 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   let tik = null;                    // twee-vingertik-detectie: {t0, max, bewogen}
 
   function begin(e, pt){
-    if(vel !== LOS && !maten(vel)) return;
     const basis = { id: e.pointerId, soort: e.pointerType };
+    if(vel === ALLE){      // overzicht: stempel neerzetten of verslepen kan hier ook; anders de aangetikte verdieping groot openen
+      let q = tegelOnder(pt), onder = null;
+      if(stempelKeuze){
+        if(!q) return;
+        const it = { t:'s', k: stempelKeuze, x: Math.round(pt.x - q.ox), y: Math.round(pt.y - q.oy), v: q.v, id: nieuwId() };
+        items.push(it); actief = { ...basis, sleep: it, nieuw: true, dx: q.ox, dy: q.oy }; tekenAlles(); return;
+      }
+      tegels.forEach(x => { const o = stempelOnder({ x: pt.x - x.ox, y: pt.y - x.oy }, x.v); if(o){ onder = o; q = x; } });
+      if(onder) actief = { ...basis, sleep: onder, van: momentopname(onder), dx: pt.x - onder.x, dy: pt.y - onder.y };
+      else if(q) actief = { ...basis, open: q.v, px: e.clientX, py: e.clientY };
+      return;
+    }
+    if(vel !== LOS && !maten(vel)) return;
     if(gereedschap === 'stempel' && stempelKeuze){          // neerzetten; met je vinger nog op het scherm kun je hem op zijn plek schuiven
       const it = { t:'s', k: stempelKeuze, x: Math.round(pt.x), y: Math.round(pt.y), v: vel, id: nieuwId() };
       items.push(it); actief = { ...basis, sleep: it, nieuw: true, dx: 0, dy: 0 }; tekenAlles(); return;
@@ -11973,15 +12081,17 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
       } else if(actief.weg) gumOp(pt, actief.weg);
     }
   }
-  function eind(annuleer){
+  function eind(annuleer, e){
     const a = actief; if(!a) return;
     actief = null;
+    if(a.open){ if(!annuleer && e && Math.hypot(e.clientX - a.px, e.clientY - a.py) < 14) kiesVel(a.open); return; }
     if(a.sleep){
       const it = a.sleep;
       if(annuleer){ if(a.nieuw) items.splice(items.indexOf(it), 1); else { it.x = a.van.x; it.y = a.van.y; } toonLeiding(); }
-      else if(a.nieuw){ gekozen = it.id; if(meetStandaard && MEETBAAR[it.k] && it.v !== LOS) zetAfstand(it, true); hist.push({ op:'add', it }); gewijzigd(); kiesGereedschap('pen'); }
+      else if(a.nieuw){ gekozen = it.id; if(meetStandaard && MEETBAAR[it.k] && it.v !== LOS) zetAfstand(it, true); hist.push({ op:'add', it }); gewijzigd(); kiesGereedschap('pen');
+        if(vel === ALLE && it.af && it.af.aan) kiesVel(it.v); }      // afstanden vul je op de verdieping zelf in
       else if(it.x !== a.van.x || it.y !== a.van.y){ hist.push({ op:'move', it, van: a.van }); gekozen = it.id; gewijzigd(); }
-      else { gekozen = it.id; toonAf(); }      // alleen aangetikt: kiezen
+      else { gekozen = it.id; if(vel === ALLE) kiesVel(it.v); else toonAf(); }      // alleen aangetikt: kiezen
     } else if(a.lijn){ if(!annuleer) voegToe(a.lijn); }
     else if(a.weg){ if(a.weg.length){ hist.push({ op:'del', weg: a.weg }); gewijzigd(); } }
     else if(a.tekst && !annuleer){
@@ -12048,7 +12158,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
         if(tweeVingerTik){ if(actief) eind(true); ongedaan(); return; }
       }
     }
-    if(actief && e.pointerId === actief.id) eind(e.type === 'pointercancel' && actief.soort === 'touch');
+    if(actief && e.pointerId === actief.id) eind(e.type === 'pointercancel' && actief.soort === 'touch', e);
   }
   cv.addEventListener('pointerup', loslaten);
   cv.addEventListener('pointercancel', loslaten);
@@ -12080,6 +12190,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     el('sk-hint').textContent = g === 'stempel' ? STEMPELS[stempel].tip + ' — schuiven mag, loslaten = vast'
       : g === 'tekst' ? 'Tik op de plek waar de tekst moet komen'
       : g === 'gum' ? 'Veeg over wat weg moet'
+      : vel === ALLE ? 'Tik op een verdieping om hem groot te openen'
       : items.some(it => it.t === 's' && it.v === vel) ? 'Stempel verslepen = verplaatsen · aantikken = afstand invullen · twee vingers = zoomen'
       : vel === LOS ? 'Los vel, niet op schaal · twee vingers = schuiven en zoomen'
       : 'Kies hierboven keuken, badkamer of ketel en tik op de plek';
@@ -12120,17 +12231,22 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     items.forEach(it => { if(it.v !== LOS && !l.includes(it.v)) l.push(it.v); });   // stempels op een verwijderde verdieping blijven bereikbaar
     return l.concat(LOS);
   }
+  const heeftOverzicht = () => lagenNu().length > 1 && !!maten('bg');
+  function standaardVel(){
+    if(!velGekozen && heeftOverzicht()) vel = ALLE;
+    if(vel === ALLE ? !heeftOverzicht() : !vellen().includes(vel)) vel = 'bg';
+  }
   function toonLagen(){
-    el('sk-lagen').innerHTML = vellen().map(v => '<button type="button" data-vel="' + v + '" class="' + (v === vel ? 'aan' : '') + '">' + velNaam(v) + (v !== LOS && !isLaag(v) ? ' ⚠️' : '') +
+    el('sk-lagen').innerHTML = (heeftOverzicht() ? '<button type="button" data-vel="' + ALLE + '" class="' + (vel === ALLE ? 'aan' : '') + '">▦ Alles</button>' : '') + vellen().map(v => '<button type="button" data-vel="' + v + '" class="' + (v === vel ? 'aan' : '') + '">' + velNaam(v) + (v !== LOS && !isLaag(v) ? ' ⚠️' : '') +
       [...new Set(items.filter(it => it.v === v && it.t === 's').map(it => STEMPELS[it.k].ico || ''))].map(i => ' ' + i).join('') + '</button>').join('');
   }
   function kiesVel(v){
     if(actief) eind(true);
-    vel = v; viewKlaar = false; viewZelf = false;
+    vel = v; viewKlaar = false; viewZelf = false; el('sk-wis').disabled = v === ALLE;
     toonLagen(); toonPlek(); toonAf(); kiesGereedschap('pen');
     requestAnimationFrame(pasGrootteAan);
   }
-  el('sk-lagen').addEventListener('click', e => { const b = e.target.closest('[data-vel]'); if(b) kiesVel(b.dataset.vel); });
+  el('sk-lagen').addEventListener('click', e => { const b = e.target.closest('[data-vel]'); if(b){ velGekozen = true; kiesVel(b.dataset.vel); } });
 
   // Ligt deze verdieping niet precies boven de begane grond? Dan de plek aangeven (nodig voor de afstand).
   function toonPlek(){
@@ -12333,7 +12449,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   });
   el('tw-kaart').addEventListener('toggle', toonTw);
   el('tw-schets').addEventListener('click', () => {
-    const eerste = twRijen.find(r => r.it && isLaag(r.it.v)); if(eerste) vel = eerste.it.v;
+    const eerste = twRijen.find(r => r.it && isLaag(r.it.v)); if(eerste) vel = heeftOverzicht() ? ALLE : eerste.it.v;
     window.weergaveGa('schets');
   });
   el('sk-leiding').addEventListener('click', e => { if(e.target.closest('#sk-leiding-kop')){ detailOpen = !detailOpen; toonLeiding(); } });
@@ -12351,7 +12467,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
 
   // ---------- schakelen: invoer | schets | 3D ----------
   let weergave = 'invoer';
-  function ververs(){ actueel(); if(!vellen().includes(vel)) vel = 'bg'; const pn = projectNaam(); el('sk-project').textContent = pn ? '— ' + pn : ''; el('sk-terug').disabled = !hist.length; werkVingerBij(); toonOud(); toonLeiding(); kiesVel(vel); }
+  function ververs(){ actueel(); standaardVel(); const pn = projectNaam(); el('sk-project').textContent = pn ? '— ' + pn : ''; el('sk-terug').disabled = !hist.length; werkVingerBij(); toonOud(); toonLeiding(); kiesVel(vel); }
   function ga(naar){
     if(naar === weergave) return;
     if(actief) eind(false);
@@ -12366,7 +12482,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     if(naar === 'schets' || naar === '3d') herbereken();
     if(window.fotoToon) window.fotoToon(naar === 'foto');
     if(naar === 'schets') ververs();
-    if(naar === 'invoer') toonTw();
+    if(naar === 'invoer'){ toonTw(); if(el('panel-tekening').style.display !== 'none') renderTekening(); }      // stempels verplaatst? Dan ook op de plattegronden
     if(window.huis3dToon) window.huis3dToon(naar === '3d');
   }
   window.weergaveGa = ga;
