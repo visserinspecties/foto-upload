@@ -12443,56 +12443,53 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   #sp-balk button{ flex:0 0 auto; width:44px; height:44px; padding:0; border-radius:9px; border:0; background:rgba(255,255,255,.16); color:#fff; font-size:1.15rem; cursor:pointer; }
   #sp-balk button:disabled{ opacity:.35; }
   input.sp-doel{ outline:3px solid #c92a2a !important; outline-offset:1px; background:#fff0f0 !important; }
+  .sp-toets input.sp-doel{ outline-color:#5b2d82 !important; background:#f6f1fb !important; }
+  #sp-knop.toets{ background:#5b2d82; border-color:#5b2d82; }
   .sp-hoort input.sp-doel{ outline-color:#2b9348 !important; background:#effaf1 !important; }
   input.sp-gevuld{ background:#d7f5df !important; }
   @media print{ #sp-knop, #sp-balk{ display:none !important; } }
 </style>
 <button type="button" id="sp-knop" title="Maten inspreken" aria-label="Maten inspreken" aria-pressed="false">🎤</button>
 <div id="sp-balk" hidden role="status"><div class="sp-tekst"><b id="sp-groot"></b><small id="sp-klein"></small></div>
-  <button type="button" id="sp-terug" title="Laatste maat terugdraaien" aria-label="Laatste maat terugdraaien">↶</button><button type="button" id="sp-dicht" title="Spraak uit" aria-label="Spraak uit">✕</button></div>
+  <button type="button" id="sp-terug" title="Laatste maat terugdraaien" aria-label="Laatste maat terugdraaien">↶</button><button type="button" id="sp-toets" title="Dicteren met het toetsenbord" aria-label="Wisselen tussen 🎤 en toetsenbord-dicteren">⌨️</button><button type="button" id="sp-dicht" title="Spraak uit" aria-label="Spraak uit">✕</button></div>
 <script>
-/* Eén spraakherkenner voor de hele pagina. Op iOS levert een herkenner die gestart wordt terwijl een andere nog niet
-   echt klaar is niets op (wel 'start', geen tekst). Daarom: één exemplaar, en pas opnieuw starten na 'end'. */
+/* Eén spraakherkenner voor de hele pagina.
+   iOS 27 (WebKit-bug 321436, nog open): na een afgebroken sessie kan elke volgende 'doof' zijn: wel start en audio, nooit tekst.
+   Daarom: maten en opmerkingen delen één lopende sessie, pauze = alleen niet luisteren, en afbreken pas als de gebruiker spraak echt uitzet.
+   Bewust GEEN automatische herstart bij stilte: dat maakt het erger. */
 window.spraakMotor = (function(){
   const Herkenner = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let vers = 0, nieuw = false;      // aantal keren zelf vernieuwd; bij 'end' een nieuw exemplaar maken
-  let h = null, bezig = false, wissel = false, klant = null, begin = 0, snel = 0, log = [], nood = null, stil = null;
+  let h = null, bezig = false, sluit = false, open = false, klant = null, begin = 0, snel = 0, log = [], stand = [], nood = null, stil = null;
   const noteer = t => { if(log[log.length - 1] !== t) log.push(t); if(log.length > 8) log.shift(); };
-  function groen(){ if(!klant || wissel || klant.isGroen) return; klant.isGroen = true; klant.groen(); waak(klant); }
-  function waak(k){
-    clearTimeout(stil); if(k.kreeg) return; const iets = log.includes('geluid') || log.includes('spraak');
-    stil = setTimeout(() => {
-      if(klant !== k || k.kreeg || !bezig || wissel) return;
-      if(!iets && (log.includes('geluid') || log.includes('spraak'))){ waak(k); return; }      // er komt wel geluid binnen: nog even geduld
-      if(vers < 2){ vers++; log = ['opnieuw ' + vers]; k.isGroen = false; k.einde(); nieuw = true; wissel = true; loslaten(); return; }
-      k.niets(log.join(' · '));
-    }, 5000);
+  function groen(){
+    open = true; if(!klant || klant.isGroen) return; const k = klant; k.isGroen = true; k.groen(); clearTimeout(stil);
+    if(!stand.length) stil = setTimeout(() => { if(klant === k && !stand.length) k.niets(log.join(' · ')); }, 8000);
   }
   function maak(){
     const x = new Herkenner(); x.lang = 'nl-NL'; x.continuous = true; x.interimResults = true; x.maxAlternatives = 1;
     const van = f => ev => { if(h === x) f(ev); };
-    x.onstart = van(() => { noteer('start'); setTimeout(() => { if(h === x && bezig) groen(); }, 500); });
-    x.onaudiostart = van(() => { noteer('audio'); groen(); }); x.onsoundstart = van(() => noteer('geluid')); x.onspeechstart = van(() => noteer('spraak'));
-    x.onresult = van(ev => { noteer('tekst'); if(!klant || wissel) return; groen(); klant.kreeg = true; klant.resultaat(ev); });
-    x.onerror = van(ev => { noteer('fout ' + ev.error); if(!klant || wissel || ev.error === 'no-speech' || ev.error === 'aborted') return; const k = klant; klant = null; k.fout(ev.error); });
+    x.onstart = van(() => { noteer('start'); setTimeout(() => { if(h === x && bezig && !sluit) groen(); }, 500); });
+    x.onaudiostart = van(() => { noteer('audio'); if(!sluit) groen(); }); x.onspeechstart = van(() => noteer('spraak'));
+    x.onresult = van(ev => { noteer('tekst'); if(sluit) return; for(let i = ev.resultIndex; i < ev.results.length; i++) stand[i] = ev.results[i][0].transcript; clearTimeout(stil); if(!klant) return; groen(); klant.resultaat(ev); });
+    x.onerror = van(ev => { noteer('fout ' + ev.error); if(!klant || sluit || ev.error === 'no-speech' || ev.error === 'aborted') return; const k = klant; klant = null; k.fout(ev.error); });
     x.onend = van(() => {
-      noteer('eind'); bezig = false; clearTimeout(nood); if(nieuw || !klant){ nieuw = false; h = null; } if(!klant) return;      // na een bewuste stop de volgende keer met een vers exemplaar beginnen
-      if(wissel){ wissel = false; echt(); return; }
-      const k = klant; k.isGroen = false; k.einde(); if(klant !== k) return;
-      snel = Date.now() - begin < 700 ? snel + 1 : 0; if(snel > 4){ klant = null; k.fout('steeds stil'); return; }
-      setTimeout(() => { if(klant === k && !bezig) echt(); }, 200);
+      noteer('eind'); const bewust = sluit; bezig = false; sluit = false; open = false; stand = []; clearTimeout(nood); if(bewust) h = null;
+      if(!klant) return; const k = klant; k.isGroen = false; if(!bewust){ k.einde(); if(klant !== k) return; }
+      if(!bewust){ snel = Date.now() - begin < 700 ? snel + 1 : 0; if(snel > 4){ klant = null; k.fout('steeds stil'); return; } }
+      setTimeout(() => { if(klant && !bezig) echt(); }, 200);      // iOS beëindigt een sessie soms zelf: dan gewoon verder
     });
     return x;
   }
   function echt(keer){
-    if(bezig || !klant) return; if(!h) h = maak(); begin = Date.now();
+    if(bezig || !klant) return; if(!h) h = maak(); begin = Date.now(); stand = [];
     try { h.start(); bezig = true; } catch(e){ noteer('start lukt niet'); if((keer || 0) < 4) setTimeout(() => echt((keer || 0) + 1), 300); else { const k = klant; klant = null; h = null; k.fout('start'); } }
   }
-  function loslaten(){ const x = h; clearTimeout(nood); nood = setTimeout(() => { if(h === x && bezig){ noteer('losgelaten'); h = null; bezig = false; if(klant){ wissel = false; echt(); } } }, 1500); try { x.abort(); } catch(_) {} }
   return {
     kan: !!Herkenner,
-    start(k){ klant = k; k.isGroen = false; k.kreeg = false; snel = 0; vers = 0; log = []; if(bezig){ wissel = true; loslaten(); } else echt(); },
-    stop(k){ if(klant !== k) return; klant = null; wissel = false; clearTimeout(stil); if(bezig) loslaten(); }
+    // geeft terug wat er in de lopende sessie al gezegd is: dat hoort niet bij deze nieuwe luisteraar
+    start(k){ klant = k; k.isGroen = false; if(!bezig){ snel = 0; log = []; echt(); return []; } if(sluit) return []; const al = stand.slice(); if(open) groen(); return al; },
+    pauze(k){ if(klant === k){ klant = null; clearTimeout(stil); } },      // microfoon blijft open, er wordt niets mee gedaan
+    uit(){ klant = null; clearTimeout(stil); if(!bezig || sluit) return; sluit = true; const x = h; nood = setTimeout(() => { if(h === x && bezig){ h = null; bezig = sluit = open = false; stand = []; if(klant) echt(); } }, 1500); try { x.abort(); } catch(_) {} }
   };
 })();
 </script>
@@ -12644,11 +12641,11 @@ window.spraakMotor = (function(){
   function verzegel(r){ r.l = null; r.fout = false; r.gehad = r.tekst ? maten(r.tekst).length : 0; }      // wat er staat blijft staan
   let wacht = null;      // nog niet verwerkt stukje: {i, tekst}
   function spoel(){ clearTimeout(pauze); if(wacht){ const w = wacht; wacht = null; verwerk(w.i, w.tekst); } }
-  function stilteKlok(){ clearTimeout(stilte); stilte = setTimeout(() => { stop(); meld('Microfoon uit', 'Een minuut niets gehoord. Tik een veld aan om verder te gaan.'); }, 60000); }
+  function stilteKlok(){ clearTimeout(stilte); stilte = setTimeout(() => { stop(); meld('Microfoon uit', 'Drie minuten niets gehoord. Tik een veld aan om verder te gaan.'); }, 180000); }
 
   let wisselKlok = null;
   const klant = {
-    groen(){ hoort = true; knopBij(); if(el('sp-klein').textContent.startsWith('Wacht')) el('sp-klein').textContent = 'Praat maar. Nog eens tikken = microfoon uit.'; },
+    groen(){ hoort = true; knopBij(); if(el('sp-klein').textContent.startsWith('Wacht')) el('sp-klein').textContent = 'Praat maar. Nog eens tikken = pauze.'; },
     resultaat(ev){
       stilteKlok();
       for(let i = ev.resultIndex; i < ev.results.length; i++){
@@ -12659,22 +12656,21 @@ window.spraakMotor = (function(){
       }
     },
     einde(){ spoel(); sessie = {}; hoort = false; knopBij(); },      // na een stilte start de motor vanzelf opnieuw, met een schone telling
-    niets(spoor){ meld(doel ? naam(doel) : 'Ik hoor nog niets', 'De iPhone geeft geen tekst door. Tik 🎤 uit en weer aan. [' + spoor + ']', true); },
+    niets(spoor){ meld(doel ? naam(doel) : 'Ik hoor nog niets', 'Zei je al iets? Dan geeft iOS geen tekst door (bekende fout). Tik ⌨️ om met het toetsenbord te dicteren, of veeg Safari weg en open hem opnieuw. [' + spoor + ']', true); },
     fout(code){
       const uitleg = { 'not-allowed':'Geef de microfoon toestemming voor deze pagina.', 'service-not-allowed':'Zet Siri en dicteren aan in de instellingen, of open de pagina in Safari.', 'audio-capture':'Geen microfoon gevonden.', 'network':'Spraak heeft hier internet nodig.', 'language-not-supported':'Nederlands is op dit apparaat niet beschikbaar.', 'steeds stil':'Spraak valt steeds stil. Ververs de pagina.' };
       stop(); meld('Spraak werkt nu niet', uitleg[code] || 'Foutmelding: ' + code, true);
     }
   };
-  function start(){ stilteKlok(); rec = klant; sessie = {}; wacht = null; hoort = false; knopBij(); spraakMotor.start(klant); }
-  function stop(){
-    rec = null; hoort = false; clearTimeout(stilte); clearTimeout(pauze); clearTimeout(wisselKlok); wacht = null;
-    spraakMotor.stop(klant); markeer(null); knopBij();
-  }
+  function start(){ stilteKlok(); rec = klant; sessie = {}; wacht = null; hoort = false; knopBij(); spraakMotor.start(klant).forEach((t, i) => { if(!sessie[i]){ sessie[i] = { tekst:t }; verzegel(sessie[i]); } }); }
+  function rust(){ rec = null; hoort = false; clearTimeout(pauze); clearTimeout(wisselKlok); wacht = null; markeer(null); knopBij(); }
+  function stop(){ rust(); clearTimeout(stilte); spraakMotor.uit(); }      // echt uit
+  function neemPauze(){ rust(); spraakMotor.pauze(klant); stilteKlok(); meld('Pauze', 'Ik luister niet mee. Tik een veld aan om verder te gaan. Microfoon helemaal uit: tik 🎤.'); }
   // Ander veld: de microfoon loopt door. Even rood, want wat je net zei komt een tel later binnen en hoort nog bij het vorige veld.
   function kies(e){
     clearTimeout(wisselKlok);
     if(!rec){ markeer(e); meld(naam(e), 'Wacht op groen…'); start(); return; }
-    const oud = doel, nu = () => { spoel(); if(!rec) return; Object.values(sessie).forEach(verzegel); doel = e; klant.kreeg = klant.kreeg || false; meld(naam(e), hoort ? '' : 'Wacht op groen…'); if(klant.isGroen) klant.groen(); if(hoort) el('sp-klein').textContent = 'Praat maar. Nog eens tikken = microfoon uit.'; };
+    const oud = doel, nu = () => { spoel(); if(!rec) return; Object.values(sessie).forEach(verzegel); doel = e; klant.kreeg = klant.kreeg || false; meld(naam(e), hoort ? '' : 'Wacht op groen…'); if(klant.isGroen) klant.groen(); if(hoort) el('sp-klein').textContent = 'Praat maar. Nog eens tikken = pauze.'; };
     markeer(e);
     if(!oud || !hoort){ nu(); return; }
     doel = oud; hoort = false; knopBij(); meld(naam(e), 'Wacht op groen…'); wisselKlok = setTimeout(nu, 700);
@@ -12686,21 +12682,44 @@ window.spraakMotor = (function(){
   }
   function zetUit(){ if(rec) spoel(); stop(); aan = false; balk.hidden = true; document.querySelectorAll('input[data-sp-im]').forEach(e => { const v = e.dataset.spIm; if(v) e.setAttribute('inputmode', v); else e.removeAttribute('inputmode'); delete e.dataset.spIm; }); knopBij(); if(document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); }
 
-  window.spraakPauze = () => { if(rec){ spoel(); stop(); } if(aan) meld('Microfoon uit', 'Tik een veld aan om verder te gaan.'); return aan; };
+  window.spraakPauze = () => { if(rec) spoel(); if(aan) neemPauze(); return aan; };
+  window.spraakAan = () => aan;
+
+  // ---------- terugval: dicteren met het microfoontje van het toetsenbord ----------
+  // Het veld krijgt het gewone toetsenbord (het cijferblok heeft geen microfoontje); wat er gedicteerd wordt rekenen we om.
+  let toets = false, toetsOud = null, toetsKlok = null;
+  const onthoud = w => { try { localStorage.setItem('huismaten-spraak', w); } catch(_) {} };
+  const voorkeur = () => { try { return localStorage.getItem('huismaten-spraak'); } catch(_) { return null; } };
+  function toetsBij(){ knop.classList.toggle('toets', toets); knop.textContent = toets ? '⌨️' : '🎤'; el('sp-toets').textContent = toets ? '🎤' : '⌨️'; document.documentElement.classList.toggle('sp-toets', toets); knop.setAttribute('aria-pressed', aan || toets); }
+  function toetsAan(){ if(aan) zetUit(); toets = true; onthoud('toets'); toetsBij(); meld('Dicteren met het toetsenbord', 'Tik een veld aan en dan het microfoontje op je toetsenbord.'); }
+  function toetsUit(){ rekenOm(); toets = false; toetsOud = null; markeer(null); toetsBij(); zetUit(); }
+  function rekenOm(){
+    clearTimeout(toetsKlok); const o = toetsOud; if(!o || !o.vuil || !o.e.isConnected) return; o.vuil = false;
+    const t = ruw(o.e).trim(); if(t === '' || /^\d+$/.test(t) && !(soort(o.e) === 'cm' && +t < 20)) { o.oud = t; return; }      // gewoon een getal: laten staan
+    const { uit } = ontleed(t, o.e), l = [{ e:o.e, oud:o.oud }];
+    if(!uit.length){ zet(o.e, o.oud); meld('Geen maat herkend', 'Gehoord: ' + t + '. Dicteer opnieuw.', true); return; }
+    if(!uit.some(x => x.e === o.e)) zet(o.e, o.oud);
+    uit.forEach(x => { if(x.e !== o.e) l.push({ e:x.e, oud:ruw(x.e) }); zet(x.e, x.t); }); historie.push(l); o.oud = ruw(o.e);
+    const let_ = uit.some(x => x.let); meld(uit.map(x => naam(x.e).split(' · ')[0] + ' ' + toonWaarde(x.e)).join(' · '), (let_ ? '⚠️ Klopt dit? ' : '') + 'Gehoord: ' + t, let_);
+  }
+  document.addEventListener('focusin', e => { if(!toets || !isMaatveld(e.target)) return; rekenOm(); toetsOud = { e:e.target, oud:ruw(e.target), vuil:false }; markeer(e.target); meld(naam(e.target), 'Tik het microfoontje op je toetsenbord en zeg de maat.'); });
+  document.addEventListener('input', e => { if(!toets || !toetsOud || e.target !== toetsOud.e || e.spraak) return; toetsOud.vuil = true; clearTimeout(toetsKlok); toetsKlok = setTimeout(rekenOm, 1500); });
+  document.addEventListener('focusout', e => { if(toets && toetsOud && e.target === toetsOud.e) rekenOm(); });
+  el('sp-toets').addEventListener('click', () => { if(toets){ toetsUit(); onthoud('mic'); zetAan(); } else toetsAan(); });
 
   // ---------- bediening ----------
-  knop.addEventListener('click', () => aan ? zetUit() : zetAan());
-  el('sp-dicht').addEventListener('click', zetUit);
+  knop.addEventListener('click', () => toets ? toetsUit() : aan ? zetUit() : voorkeur() === 'toets' ? toetsAan() : zetAan());
+  el('sp-dicht').addEventListener('click', () => toets ? toetsUit() : zetUit());
   el('sp-terug').addEventListener('click', draaiTerug);
   // geen toetsenbord over het scherm zolang spraak aan staat
-  document.addEventListener('pointerdown', e => { const v = e.target; if(aan && isMaatveld(v) && v.dataset.spIm === undefined){ v.dataset.spIm = v.getAttribute('inputmode') || ''; v.setAttribute('inputmode', 'none'); } }, true);
+  document.addEventListener('pointerdown', e => { const v = e.target; if((aan || toets) && isMaatveld(v) && v.dataset.spIm === undefined){ v.dataset.spIm = v.getAttribute('inputmode') || ''; v.setAttribute('inputmode', toets ? 'text' : 'none'); } }, true);
   document.addEventListener('click', e => {
     const v = e.target; if(!aan || !isMaatveld(v)) return;
-    if(v.classList.contains('sp-doel') && rec){ spoel(); stop(); v.blur(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan. Typen? Zet 🎤 uit.'); } else kies(v);
+    if(v.classList.contains('sp-doel') && rec){ spoel(); v.blur(); neemPauze(); } else kies(v);
   });
   // schets, 3D en foto hebben een eigen scherm: daar luisteren we niet
-  new MutationObserver(() => { const weg = !el('sk-laag').hidden; knop.style.display = weg ? 'none' : ''; if(weg && aan) zetUit(); }).observe(el('sk-laag'), { attributes:true, attributeFilter:['hidden'] });
-  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && rec){ spoel(); stop(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan.'); } });
+  new MutationObserver(() => { const weg = !el('sk-laag').hidden; knop.style.display = weg ? 'none' : ''; if(weg && toets) toetsUit(); else if(weg && aan) zetUit(); }).observe(el('sk-laag'), { attributes:true, attributeFilter:['hidden'] });
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && aan){ if(rec) spoel(); stop(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan.'); } });
 })();
 </script>
 <!-- ============================================================
@@ -12760,28 +12779,30 @@ window.spraakMotor = (function(){
       d.append(a, b); doel.append(d);
     });
   }
-  function bewaar(){
-    stopLuisteren(); const t = net(veld.value);
+  function bewaar(door){
+    if(!door) stopLuisteren(); const t = net(veld.value);
     if(t){ if(bewerk >= 0) lijst[bewerk] = t; else lijst.push(t); }      // leeggemaakt? dan blijft de oude staan; weghalen kan met ✕
     veld.value = ''; bewerk = -1; toon(); plan();
   }
 
   // ---------- inspreken: vrije tekst, precies zoals gehoord ----------
-  let rec = false, stilte = null, graag = false, basis = '';
-  function stopLuisteren(){ if(rec) spraakMotor.stop(klant); rec = false; clearTimeout(stilte); mic.classList.remove('luistert', 'wacht'); veld.classList.remove('luistert'); mic.textContent = '🎤 Inspreken'; }
-  function klok(){ clearTimeout(stilte); stilte = setTimeout(stopLuisteren, 60000); }
+  let rec = false, stilte = null, graag = false, basis = '', al = [];
+  function stopLuisteren(){ if(rec){ if(window.spraakAan && window.spraakAan()) spraakMotor.pauze(klant); else spraakMotor.uit(); } rec = false; clearTimeout(stilte); mic.classList.remove('luistert', 'wacht'); veld.classList.remove('luistert'); mic.textContent = '🎤 Inspreken'; }
+  function klok(){ clearTimeout(stilte); stilte = setTimeout(stopLuisteren, 180000); }
   function rood(){ mic.classList.remove('luistert'); veld.classList.remove('luistert'); mic.classList.add('wacht'); mic.textContent = 'Wacht op groen…'; }
+  const woorden = t => t.trim().split(/\s+/).filter(Boolean);
+  const rest = (t, oud) => oud === undefined ? t : t.startsWith(oud) ? t.slice(oud.length) : woorden(t).slice(woorden(oud).length).join(' ');      // wat vóór deze opmerking al gezegd was hoort er niet bij
   const klant = {
     groen(){ mic.classList.remove('wacht'); mic.classList.add('luistert'); veld.classList.add('luistert'); mic.textContent = '⏹ Praat maar · stop'; },
-    resultaat(ev){ klok(); el('op-melding').textContent = ''; let t = ''; for(let i = 0; i < ev.results.length; i++) t += ' ' + ev.results[i][0].transcript; veld.value = net(basis + ' ' + t); veld.scrollTop = veld.scrollHeight; plan(); },
-    einde(){ basis = veld.value.trim(); rood(); },
-    niets(spoor){ el('op-melding').textContent = 'De iPhone geeft geen tekst door. Tik op stop en nog eens op 🎤, of typ. [' + spoor + ']'; },
+    resultaat(ev){ klok(); el('op-melding').textContent = ''; let t = ''; for(let i = 0; i < ev.results.length; i++) t += ' ' + rest(ev.results[i][0].transcript, al[i]); veld.value = net(basis + ' ' + t); veld.scrollTop = veld.scrollHeight; plan(); },
+    einde(){ basis = veld.value.trim(); al = []; rood(); },
+    niets(spoor){ el('op-melding').textContent = 'Zei je al iets? Dan geeft iOS geen tekst door (bekende fout). Tik in het vak en gebruik het microfoontje van je toetsenbord. [' + spoor + ']'; },
     fout(code){ stopLuisteren(); el('op-melding').textContent = code === 'not-allowed' ? 'Geef de microfoon toestemming voor deze pagina. Typen kan altijd.' : code === 'network' ? 'Inspreken heeft hier internet nodig. Typen kan altijd.' : 'Inspreken lukt nu niet (' + code + '). Typen kan altijd.'; }
   };
   function begin(){
     el('op-melding').textContent = '';
     if(!spraakMotor.kan){ el('op-melding').textContent = 'Deze browser kan niet meeluisteren. Gebruik Safari, of typ de opmerking.'; return; }
-    klok(); rec = true; basis = veld.value.trim(); rood(); spraakMotor.start(klant);
+    klok(); rec = true; basis = veld.value.trim(); rood(); al = []; al = spraakMotor.start(klant);
   }
   mic.addEventListener('click', () => { if(rec){ stopLuisteren(); graag = false; } else { graag = true; begin(); } });
   veld.addEventListener('pointerdown', () => { if(rec) stopLuisteren(); });      // zelf verbeteren: niet door je getyp heen praten
@@ -12793,7 +12814,7 @@ window.spraakMotor = (function(){
     if(spraak || graag) begin();      // je was al aan het inspreken: meteen luisteren
   }
   // Bewaren en meteen door met de volgende; was je aan het inspreken, dan luistert hij weer
-  el('op-volgende').addEventListener('click', () => { const door = rec || graag; el('op-melding').textContent = ''; if(!net(veld.value)){ if(door){ if(!rec) begin(); } else veld.focus(); return; } bewaar(); if(door) begin(); else veld.focus(); });
+  el('op-volgende').addEventListener('click', () => { const door = rec || graag; el('op-melding').textContent = ''; if(!net(veld.value)){ if(door){ if(!rec) begin(); } else veld.focus(); return; } bewaar(door && rec); if(door) begin(); else veld.focus(); });
   function sluit(){ bewaar(); laag.hidden = true; verversTabel(); }
   el('op-knop').addEventListener('click', open);
   el('op-dicht').addEventListener('click', sluit); el('op-bewaar').addEventListener('click', sluit);
