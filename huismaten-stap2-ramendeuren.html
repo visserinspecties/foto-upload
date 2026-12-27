@@ -12449,9 +12449,44 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
 <div id="sp-balk" hidden role="status"><div class="sp-tekst"><b id="sp-groot"></b><small id="sp-klein"></small></div>
   <button type="button" id="sp-terug" title="Laatste maat terugdraaien" aria-label="Laatste maat terugdraaien">↶</button><button type="button" id="sp-dicht" title="Spraak uit" aria-label="Spraak uit">✕</button></div>
 <script>
+/* Eén spraakherkenner voor de hele pagina. Op iOS levert een herkenner die gestart wordt terwijl een andere nog niet
+   echt klaar is niets op (wel 'start', geen tekst). Daarom: één exemplaar, en pas opnieuw starten na 'end'. */
+window.spraakMotor = (function(){
+  const Herkenner = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let h = null, bezig = false, wissel = false, klant = null, begin = 0, snel = 0, log = [], nood = null, stil = null;
+  const noteer = t => { if(log[log.length - 1] !== t) log.push(t); if(log.length > 8) log.shift(); };
+  function groen(){ if(!klant || wissel || klant.isGroen) return; klant.isGroen = true; klant.groen(); clearTimeout(stil); const k = klant; stil = setTimeout(() => { if(klant === k && !k.kreeg) k.niets(log.join(' · ')); }, 8000); }
+  function maak(){
+    const x = new Herkenner(); x.lang = 'nl-NL'; x.continuous = true; x.interimResults = true; x.maxAlternatives = 1;
+    const van = f => ev => { if(h === x) f(ev); };
+    x.onstart = van(() => { noteer('start'); setTimeout(() => { if(h === x && bezig) groen(); }, 500); });
+    x.onaudiostart = van(() => { noteer('audio'); groen(); }); x.onsoundstart = van(() => noteer('geluid')); x.onspeechstart = van(() => noteer('spraak'));
+    x.onresult = van(ev => { noteer('tekst'); if(!klant || wissel) return; groen(); klant.kreeg = true; klant.resultaat(ev); });
+    x.onerror = van(ev => { noteer('fout ' + ev.error); if(!klant || wissel || ev.error === 'no-speech' || ev.error === 'aborted') return; const k = klant; klant = null; k.fout(ev.error); });
+    x.onend = van(() => {
+      noteer('eind'); bezig = false; clearTimeout(nood); if(!klant) return;
+      if(wissel){ wissel = false; echt(); return; }
+      const k = klant; k.isGroen = false; k.einde(); if(klant !== k) return;
+      snel = Date.now() - begin < 700 ? snel + 1 : 0; if(snel > 4){ klant = null; k.fout('steeds stil'); return; }
+      setTimeout(() => { if(klant === k && !bezig) echt(); }, 200);
+    });
+    return x;
+  }
+  function echt(keer){
+    if(bezig || !klant) return; if(!h) h = maak(); begin = Date.now();
+    try { h.start(); bezig = true; } catch(e){ noteer('start lukt niet'); if((keer || 0) < 4) setTimeout(() => echt((keer || 0) + 1), 300); else { const k = klant; klant = null; h = null; k.fout('start'); } }
+  }
+  function loslaten(){ const x = h; clearTimeout(nood); nood = setTimeout(() => { if(h === x && bezig){ noteer('losgelaten'); h = null; bezig = false; if(klant){ wissel = false; echt(); } } }, 1500); try { x.abort(); } catch(_) {} }
+  return {
+    kan: !!Herkenner,
+    start(k){ klant = k; k.isGroen = false; k.kreeg = false; snel = 0; log = []; if(bezig){ wissel = true; loslaten(); } else echt(); },
+    stop(k){ if(klant !== k) return; klant = null; wissel = false; clearTimeout(stil); if(bezig) loslaten(); }
+  };
+})();
+</script>
+<script>
 (function(){
   const el = id => document.getElementById(id), knop = el('sp-knop'), balk = el('sp-balk');
-  const Herkenner = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   // ---------- velden ----------
   const BLOK = '.tw-rij,[id^="rd-blok-"],[id^="ub-blok-"],[id^="dk-blok-"],[id^="ev-blok-"],[id^="ru-blok-"],[id^="ih-blok-"]';
@@ -12500,12 +12535,14 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     return t.replace(/ ?(komma|punt) ?(?=\d)/g, ',').replace(/centimeters?|\bcenti\b/g, 'cm').replace(/millimeters?/g, 'mm').replace(/\bmeters?\b/g, 'm').replace(/\bgraden\b|°/g, ' graden ');
   }
   // Laatste getal in dit stukje tekst, voor een veld van deze soort -> {t: tekst voor het veld, let: twijfel}
+  const RE_MAAT = /(\d+) ?m\b ?(?:en )?(\d{1,2})(?!\d)(?![.,:]\d)( ?cm)?|(\d+)([.,:])(\d{1,3})(?!\d) ?(cm|mm|m)?\b|(?<![\d.,])(\d{1,2}) (\d{2})(?! ?\d)(?! ?(?:mm|m)\b)|(\d+) ?(cm|mm|m)?\b/g;
+  const maten = t => [...schoon(t).matchAll(RE_MAAT)];
   function getalVoor(t, e){
     const s = soort(e), rond = x => String(Math.round(x*10)/10), l = labelVan(e).toLowerCase();
     if(s === 'aantal'){ const m = t.match(/\d+/g); return m ? { t:m[m.length - 1] } : null; }
     if(s === 'graden' || s === 'm2'){ const m = t.match(/\d+(?:[.,]\d+)?/g); if(!m) return null; const v = m[m.length - 1].replace(',', '.'); return { t:v, let: s === 'graden' && !(+v > 0 && +v < 90) }; }
     // m en cm: "5,40 m", "5 m 40", "5:40", "5 40", "540", "9 m", "85 cm"
-    const RE = /(\d+) ?m\b ?(?:en )?(\d{1,2})(?!\d)(?![.,:]\d)( ?cm)?|(\d+)([.,:])(\d{1,3})(?!\d) ?(cm|mm|m)?\b|(?<![\d.,])(\d{1,2}) (\d{2})(?! ?\d)(?! ?(?:mm|m)\b)|(\d+) ?(cm|mm|m)?\b/g;
+    const RE = new RegExp(RE_MAAT.source, 'g');
     let m, uit = null;
     while((m = RE.exec(t))){
       let cm, twijfel = false;
@@ -12560,20 +12597,22 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
 
   // ---------- toestand ----------
   let hoort = false;      // pas waar als de browser echt geluid opneemt
-  let aan = false, rec = null, doel = null, historie = [], sessie = {}, pauze = null, stilte = null, snel = 0;
+  let aan = false, rec = null, doel = null, historie = [], sessie = {}, pauze = null, stilte = null;      // rec = we luisteren
   function meld(groot, klein, let_){ balk.hidden = false; balk.classList.toggle('let', !!let_); el('sp-groot').textContent = groot; el('sp-klein').textContent = klein || ''; el('sp-terug').disabled = !historie.length; }
   function knopBij(){ knop.classList.toggle('aan', aan); knop.classList.toggle('luistert', !!rec && hoort); knop.classList.toggle('wacht', !!rec && !hoort); document.documentElement.classList.toggle('sp-hoort', !!rec && hoort); knop.setAttribute('aria-pressed', aan); }
   function markeer(e){ document.querySelectorAll('.sp-doel').forEach(x => x.classList.remove('sp-doel')); doel = e; if(e) e.classList.add('sp-doel'); }
   function terugzetten(l){ l.slice().reverse().forEach(x => { if(x.e.isConnected) zet(x.e, x.oud); }); }
   function draaiTerug(){
     const l = historie.pop(); if(!l) return;
-    terugzetten(l); Object.values(sessie).forEach(r => { if(r.l === l){ r.l = null; r.klaar = true; } });
+    terugzetten(l); Object.values(sessie).forEach(r => { if(r.l === l) verzegel(r); });
     meld(naam(l[0].e) + ' ' + toonWaarde(l[0].e), 'Teruggedraaid. Zeg de maat opnieuw.');
   }
   function verwerk(i, tekst){      // mag vaker komen voor hetzelfde stukje spraak: dan eerst terugzetten, dan opnieuw
-    const r = sessie[i] = sessie[i] || {}; if(r.tekst === tekst || r.klaar && !tekst.startsWith(r.tekst || '\u0000')) return;
-    if(r.klaar){ const n = tekst.slice(r.tekst.length); r.klaar = false; r.knip = (r.knip || 0) + r.tekst.length; if(!n.trim()) return; }
-    r.tekst = tekst; const nu = tekst.slice(r.knip || 0);
+    const r = sessie[i] = sessie[i] || {}; if(r.tekst === tekst) return; r.tekst = tekst;
+    let nu = tekst;
+    if(r.gehad){      // het begin van dit stukje hoorde bij een vorig veld: alleen nemen wat na die maten kwam (de browser kan ze intussen anders schrijven)
+      const t = schoon(tekst), m = [...t.matchAll(RE_MAAT)]; if(m.length < r.gehad) return; const x = m[r.gehad - 1]; nu = t.slice(x.index + x[0].length); if(!nu.trim()) return;
+    }
     if(/\b(stop|microfoon uit|spraak uit)\b/i.test(nu)){ stop(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan.'); return; }
     const { uit, gemist, fout } = ontleed(nu, doel && doel.isConnected ? doel : null);
     const had = !!r.l;
@@ -12589,53 +12628,48 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
     const let_ = uit.some(x => x.let);
     meld(uit.map(x => naam(x.e).split(' · ')[0] + ' ' + toonWaarde(x.e)).join(' · '), (let_ ? '⚠️ Klopt dit? ' : '') + 'Gehoord: ' + nu.trim() + (gemist.length ? ' — niet geplaatst: ' + gemist.join(', ') : ''), let_);
   }
+  function verzegel(r){ r.l = null; r.fout = false; r.gehad = r.tekst ? maten(r.tekst).length : 0; }      // wat er staat blijft staan
   let wacht = null;      // nog niet verwerkt stukje: {i, tekst}
   function spoel(){ clearTimeout(pauze); if(wacht){ const w = wacht; wacht = null; verwerk(w.i, w.tekst); } }
   function stilteKlok(){ clearTimeout(stilte); stilte = setTimeout(() => { stop(); meld('Microfoon uit', 'Een minuut niets gehoord. Tik een veld aan om verder te gaan.'); }, 60000); }
 
-  function luister(){
-    const r = new Herkenner(), begin = Date.now(); rec = r; sessie = {}; wacht = null; hoort = false;
-    const groen = () => { if(rec !== r || hoort) return; hoort = true; knopBij(); if(el('sp-klein').textContent.startsWith('Wacht')) el('sp-klein').textContent = 'Praat maar. Nog eens tikken = microfoon uit.'; };
-    r.onaudiostart = groen; r.onstart = () => setTimeout(groen, 500);      // niet elke browser meldt het begin van de opname
-    r.lang = 'nl-NL'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
-    r.onresult = ev => {
-      if(rec !== r) return; groen(); stilteKlok();
+  let wisselKlok = null;
+  const klant = {
+    groen(){ hoort = true; knopBij(); if(el('sp-klein').textContent.startsWith('Wacht')) el('sp-klein').textContent = 'Praat maar. Nog eens tikken = microfoon uit.'; },
+    resultaat(ev){
+      stilteKlok();
       for(let i = ev.resultIndex; i < ev.results.length; i++){
         const tekst = ev.results[i][0].transcript;
-        if(wacht && wacht.i !== i) spoel(); if(rec !== r) return;
-        if(ev.results[i].isFinal){ if(wacht && wacht.i === i) wacht = null; verwerk(i, tekst); if(rec !== r) return; }
+        if(wacht && wacht.i !== i) spoel(); if(!rec) return;
+        if(ev.results[i].isFinal){ if(wacht && wacht.i === i) wacht = null; clearTimeout(pauze); verwerk(i, tekst); if(!rec) return; }
         else { wacht = { i, tekst }; el('sp-klein').textContent = '… ' + tekst; clearTimeout(pauze); pauze = setTimeout(spoel, 900); }      // iOS meldt lang niet altijd 'klaar': een korte pauze is genoeg
       }
-    };
-    r.onerror = ev => {
-      if(rec !== r || ev.error === 'no-speech' || ev.error === 'aborted') return;
-      const uitleg = { 'not-allowed':'Geef de microfoon toestemming voor deze pagina.', 'service-not-allowed':'Zet Siri en dicteren aan in de instellingen, of open de pagina in Safari.', 'audio-capture':'Geen microfoon gevonden.', 'network':'Spraak heeft hier internet nodig.', 'language-not-supported':'Nederlands is op dit apparaat niet beschikbaar.' };
-      stop(); meld('Spraak werkt nu niet', uitleg[ev.error] || 'Foutmelding: ' + ev.error, true);
-    };
-    r.onend = () => {      // browsers stoppen vanzelf na een stilte: gewoon weer verder luisteren
-      if(rec !== r) return; spoel(); if(rec !== r) return;
-      snel = Date.now() - begin < 700 ? snel + 1 : 0;
-      if(snel > 4){ stop(); meld('Spraak valt steeds stil', 'Tik het veld nog eens aan. Helpt dat niet: pagina verversen.', true); return; }
-      setTimeout(() => { if(rec === r) start(); }, 200);
-    };
-    try { r.start(); } catch(e){ rec = null; meld('Spraak start niet', 'Tik het veld nog eens aan.', true); }
-    knopBij();
-  }
-  function start(){ stilteKlok(); luister(); }
+    },
+    einde(){ spoel(); sessie = {}; hoort = false; knopBij(); },      // na een stilte start de motor vanzelf opnieuw, met een schone telling
+    niets(spoor){ meld(doel ? naam(doel) : 'Ik hoor nog niets', 'De iPhone geeft geen tekst door. Tik 🎤 uit en weer aan. [' + spoor + ']', true); },
+    fout(code){
+      const uitleg = { 'not-allowed':'Geef de microfoon toestemming voor deze pagina.', 'service-not-allowed':'Zet Siri en dicteren aan in de instellingen, of open de pagina in Safari.', 'audio-capture':'Geen microfoon gevonden.', 'network':'Spraak heeft hier internet nodig.', 'language-not-supported':'Nederlands is op dit apparaat niet beschikbaar.', 'steeds stil':'Spraak valt steeds stil. Ververs de pagina.' };
+      stop(); meld('Spraak werkt nu niet', uitleg[code] || 'Foutmelding: ' + code, true);
+    }
+  };
+  function start(){ stilteKlok(); rec = klant; sessie = {}; wacht = null; hoort = false; knopBij(); spraakMotor.start(klant); }
   function stop(){
-    const r = rec; rec = null; clearTimeout(stilte); clearTimeout(pauze); wacht = null;
-    if(r){ try { r.abort(); } catch(_) {} } markeer(null); knopBij();
+    rec = null; hoort = false; clearTimeout(stilte); clearTimeout(pauze); clearTimeout(wisselKlok); wacht = null;
+    spraakMotor.stop(klant); markeer(null); knopBij();
   }
+  // Ander veld: de microfoon loopt door. Even rood, want wat je net zei komt een tel later binnen en hoort nog bij het vorige veld.
   function kies(e){
-    if(rec) spoel();      // wat net gezegd is hoort nog bij het vorige veld
-    const oud = rec; rec = null; if(oud){ try { oud.abort(); } catch(_) {} }
-    snel = 0; markeer(e); meld(naam(e), 'Wacht op groen…');
-    if(oud){ hoort = false; knop.classList.remove('luistert'); knop.classList.add('wacht'); document.documentElement.classList.remove('sp-hoort'); setTimeout(() => { if(aan && doel === e && !rec) start(); }, 250); } else start();      // de vorige moet eerst losgelaten zijn
+    clearTimeout(wisselKlok);
+    if(!rec){ markeer(e); meld(naam(e), 'Wacht op groen…'); start(); return; }
+    const oud = doel, nu = () => { spoel(); if(!rec) return; Object.values(sessie).forEach(verzegel); doel = e; klant.kreeg = klant.kreeg || false; meld(naam(e), hoort ? '' : 'Wacht op groen…'); if(klant.isGroen) klant.groen(); if(hoort) el('sp-klein').textContent = 'Praat maar. Nog eens tikken = microfoon uit.'; };
+    markeer(e);
+    if(!oud || !hoort){ nu(); return; }
+    doel = oud; hoort = false; knopBij(); meld(naam(e), 'Wacht op groen…'); wisselKlok = setTimeout(nu, 700);
   }
   function zetAan(){
-    if(!Herkenner){ meld('Geen spraak in deze browser', 'Gebruik Safari op iPhone en iPad, of Edge of Chrome op de pc.', true); return; }
+    if(!spraakMotor.kan){ meld('Geen spraak in deze browser', 'Gebruik Safari op iPhone en iPad, of Edge of Chrome op de pc.', true); return; }
     aan = true; if(document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
-    snel = 0; start(); if(rec) meld('Spraak staat aan', 'Tik een veld aan. Rood = wachten, groen = praten.');
+    start(); if(rec) meld('Spraak staat aan', 'Tik een veld aan. Rood = wachten, groen = praten.');
   }
   function zetUit(){ if(rec) spoel(); stop(); aan = false; balk.hidden = true; document.querySelectorAll('input[data-sp-im]').forEach(e => { const v = e.dataset.spIm; if(v) e.setAttribute('inputmode', v); else e.removeAttribute('inputmode'); delete e.dataset.spIm; }); knopBij(); if(document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); }
 
@@ -12649,7 +12683,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   document.addEventListener('pointerdown', e => { const v = e.target; if(aan && isMaatveld(v) && v.dataset.spIm === undefined){ v.dataset.spIm = v.getAttribute('inputmode') || ''; v.setAttribute('inputmode', 'none'); } }, true);
   document.addEventListener('click', e => {
     const v = e.target; if(!aan || !isMaatveld(v)) return;
-    if(v === doel && rec){ spoel(); stop(); v.blur(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan. Typen? Zet 🎤 uit.'); } else kies(v);
+    if(v.classList.contains('sp-doel') && rec){ spoel(); stop(); v.blur(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan. Typen? Zet 🎤 uit.'); } else kies(v);
   });
   // schets, 3D en foto hebben een eigen scherm: daar luisteren we niet
   new MutationObserver(() => { const weg = !el('sk-laag').hidden; knop.style.display = weg ? 'none' : ''; if(weg && aan) zetUit(); }).observe(el('sk-laag'), { attributes:true, attributeFilter:['hidden'] });
@@ -12694,7 +12728,6 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
 <script>
 (function(){
   const el = id => document.getElementById(id), laag = el('op-laag'), veld = el('op-tekst'), mic = el('op-mic');
-  const Herkenner = window.SpeechRecognition || window.webkitSpeechRecognition;
   let lijst = [], bewerk = -1;      // lijst = teksten; bewerk = nummer dat je aan het wijzigen bent
   const net = t => { t = String(t).replace(/[ \t]+/g, ' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
   function alles(){      // ook wat nog niet bewaard is, zodat er niets verloren gaat als Safari de pagina herlaadt
@@ -12721,25 +12754,21 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   }
 
   // ---------- inspreken: vrije tekst, precies zoals gehoord ----------
-  let rec = null, stilte = null, snel = 0, graag = false;
-  function stopLuisteren(){ const r = rec; rec = null; clearTimeout(stilte); if(r){ try { r.abort(); } catch(_) {} } mic.classList.remove('luistert', 'wacht'); veld.classList.remove('luistert'); mic.textContent = '🎤 Inspreken'; }
+  let rec = false, stilte = null, graag = false, basis = '';
+  function stopLuisteren(){ if(rec) spraakMotor.stop(klant); rec = false; clearTimeout(stilte); mic.classList.remove('luistert', 'wacht'); veld.classList.remove('luistert'); mic.textContent = '🎤 Inspreken'; }
   function klok(){ clearTimeout(stilte); stilte = setTimeout(stopLuisteren, 60000); }
-  function luister(){
-    const r = new Herkenner(), begin = Date.now(), basis = veld.value.trim(); rec = r;
-    const groen = () => { if(rec !== r) return; mic.classList.remove('wacht'); mic.classList.add('luistert'); veld.classList.add('luistert'); mic.textContent = '⏹ Praat maar · stop'; };
-    r.onaudiostart = groen; r.onstart = () => setTimeout(groen, 500);
-    r.lang = 'nl-NL'; r.continuous = true; r.interimResults = true;
-    r.onresult = ev => { if(rec !== r) return; groen(); klok(); let t = ''; for(let i = 0; i < ev.results.length; i++) t += ' ' + ev.results[i][0].transcript; veld.value = net(basis + ' ' + t); veld.scrollTop = veld.scrollHeight; plan(); };
-    r.onerror = ev => { if(rec !== r || ev.error === 'no-speech' || ev.error === 'aborted') return; stopLuisteren();
-      el('op-melding').textContent = ev.error === 'not-allowed' ? 'Geef de microfoon toestemming voor deze pagina. Typen kan altijd.' : ev.error === 'network' ? 'Inspreken heeft hier internet nodig. Typen kan altijd.' : 'Inspreken lukt nu niet (' + ev.error + '). Typen kan altijd.'; };
-    r.onend = () => { if(rec !== r) return; snel = Date.now() - begin < 700 ? snel + 1 : 0; if(snel > 4){ stopLuisteren(); el('op-melding').textContent = 'Inspreken valt steeds stil. Typen kan altijd.'; return; } setTimeout(() => { if(rec === r) luister(); }, 200); };
-    try { r.start(); } catch(_) { stopLuisteren(); el('op-melding').textContent = 'Tik nog eens op 🎤.'; return; }
-    mic.classList.remove('luistert'); veld.classList.remove('luistert'); mic.classList.add('wacht'); mic.textContent = 'Wacht op groen…';
-  }
+  function rood(){ mic.classList.remove('luistert'); veld.classList.remove('luistert'); mic.classList.add('wacht'); mic.textContent = 'Wacht op groen…'; }
+  const klant = {
+    groen(){ mic.classList.remove('wacht'); mic.classList.add('luistert'); veld.classList.add('luistert'); mic.textContent = '⏹ Praat maar · stop'; },
+    resultaat(ev){ klok(); el('op-melding').textContent = ''; let t = ''; for(let i = 0; i < ev.results.length; i++) t += ' ' + ev.results[i][0].transcript; veld.value = net(basis + ' ' + t); veld.scrollTop = veld.scrollHeight; plan(); },
+    einde(){ basis = veld.value.trim(); rood(); },
+    niets(spoor){ el('op-melding').textContent = 'De iPhone geeft geen tekst door. Tik op stop en nog eens op 🎤, of typ. [' + spoor + ']'; },
+    fout(code){ stopLuisteren(); el('op-melding').textContent = code === 'not-allowed' ? 'Geef de microfoon toestemming voor deze pagina. Typen kan altijd.' : code === 'network' ? 'Inspreken heeft hier internet nodig. Typen kan altijd.' : 'Inspreken lukt nu niet (' + code + '). Typen kan altijd.'; }
+  };
   function begin(){
     el('op-melding').textContent = '';
-    if(!Herkenner){ el('op-melding').textContent = 'Deze browser kan niet meeluisteren. Gebruik Safari, of typ de opmerking.'; return; }
-    snel = 0; klok(); luister();
+    if(!spraakMotor.kan){ el('op-melding').textContent = 'Deze browser kan niet meeluisteren. Gebruik Safari, of typ de opmerking.'; return; }
+    klok(); rec = true; basis = veld.value.trim(); rood(); spraakMotor.start(klant);
   }
   mic.addEventListener('click', () => { if(rec){ stopLuisteren(); graag = false; } else { graag = true; begin(); } });
   veld.addEventListener('pointerdown', () => { if(rec) stopLuisteren(); });      // zelf verbeteren: niet door je getyp heen praten
@@ -12748,7 +12777,7 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
   function open(){
     const spraak = window.spraakPauze ? window.spraakPauze() : false;
     veld.value = ''; bewerk = -1; el('op-melding').textContent = ''; laag.hidden = false; toon();
-    if(spraak || graag) setTimeout(() => { if(!laag.hidden && !rec && !veld.value) begin(); }, spraak ? 250 : 0);      // je was al aan het inspreken: meteen luisteren
+    if(spraak || graag) begin();      // je was al aan het inspreken: meteen luisteren
   }
   function sluit(){ bewaar(); laag.hidden = true; verversTabel(); }
   el('op-knop').addEventListener('click', open);
