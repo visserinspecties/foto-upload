@@ -12414,6 +12414,237 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
 })();
 </script>
 <!-- ============================================================
+     SPRAAK (proef) — maten inspreken. 🎤 aan: tik een veld aan, het licht op, zeg de maat.
+     Zelfde veld nog eens aantikken = microfoon uit. Andere maat in hetzelfde blok: noem hem ("breedte 120 hoogte 150").
+     Gebruikt de spraakherkenning van de browser zelf (webkitSpeechRecognition); geen eigen server.
+     De app praat bewust niet terug: na afgespeeld geluid kan de herkenning op iOS stilvallen.
+     ============================================================ -->
+<style>
+  #sp-knop{ position:fixed; right:12px; bottom:calc(172px + env(safe-area-inset-bottom)); z-index:9001; width:56px; height:56px; border-radius:50%; padding:0; font-size:1.5rem;
+    background:#fff; border:2px solid #2a2340; box-shadow:0 4px 14px rgba(30,20,60,.3); cursor:pointer; touch-action:manipulation; }
+  #sp-knop.aan{ background:#ffe3d6; border-color:#d9480f; }
+  #sp-knop.luistert{ background:#d9480f; border-color:#d9480f; animation:sp-puls 1.4s infinite; }
+  @keyframes sp-puls{ 0%{ box-shadow:0 0 0 0 rgba(217,72,15,.5); } 100%{ box-shadow:0 0 0 16px rgba(217,72,15,0); } }
+  #sp-balk{ position:fixed; left:8px; right:8px; top:max(8px, env(safe-area-inset-top)); z-index:2147483000; max-width:560px; margin:0 auto; display:flex; align-items:center; gap:8px;
+    background:#2a2340; color:#fff; border-radius:12px; padding:9px 10px 9px 14px; box-shadow:0 6px 20px rgba(30,20,60,.35); }
+  #sp-balk[hidden]{ display:none; }
+  #sp-balk .sp-tekst{ flex:1; min-width:0; }
+  #sp-balk b{ display:block; font-size:1.25rem; line-height:1.25; }
+  #sp-balk small{ display:block; font-size:.8rem; opacity:.85; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #sp-balk.let{ background:#8f3a05; } #sp-balk.let small{ white-space:normal; }
+  #sp-balk button{ flex:0 0 auto; width:44px; height:44px; padding:0; border-radius:9px; border:0; background:rgba(255,255,255,.16); color:#fff; font-size:1.15rem; cursor:pointer; }
+  #sp-balk button:disabled{ opacity:.35; }
+  input.sp-doel{ outline:3px solid #d9480f !important; outline-offset:1px; background:#fff1e8 !important; }
+  input.sp-gevuld{ background:#d7f5df !important; }
+  @media print{ #sp-knop, #sp-balk{ display:none !important; } }
+</style>
+<button type="button" id="sp-knop" title="Maten inspreken" aria-label="Maten inspreken" aria-pressed="false">🎤</button>
+<div id="sp-balk" hidden role="status"><div class="sp-tekst"><b id="sp-groot"></b><small id="sp-klein"></small></div>
+  <button type="button" id="sp-terug" title="Laatste maat terugdraaien" aria-label="Laatste maat terugdraaien">↶</button><button type="button" id="sp-dicht" title="Spraak uit" aria-label="Spraak uit">✕</button></div>
+<script>
+(function(){
+  const el = id => document.getElementById(id), knop = el('sp-knop'), balk = el('sp-balk');
+  const Herkenner = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  // ---------- velden ----------
+  const BLOK = '.tw-rij,[id^="rd-blok-"],[id^="ub-blok-"],[id^="dk-blok-"],[id^="ev-blok-"],[id^="ru-blok-"],[id^="ih-blok-"]';
+  const labelVan = e => { if(e.dataset.tw) return e.dataset.tw === 'hoogte' ? 'Hoogte boven vloer (cm)' : 'Afstand (cm)'; const f = e.closest('.field'), l = f && f.querySelector('label'); return l ? l.textContent.trim().replace(/\s+/g, ' ') : ''; };
+  function soort(e){
+    const l = labelVan(e).toLowerCase();
+    if(e.dataset.eenheid === 'cm' || e.dataset.tw) return 'cm';
+    if(/^aantal/.test(l)) return 'aantal';
+    if(/m²/.test(l)) return 'm2';
+    if(/\(m\)/.test(l)) return 'm';
+    if(/°/.test(l)) return 'graden';
+    if(/\bcm\b/.test(l)) return 'cm';
+    return null;
+  }
+  const isMaatveld = e => e instanceof HTMLInputElement && e.type === 'text' && !e.readOnly && !e.disabled && !!e.closest('.panel') && !!soort(e);
+  const zichtbaar = e => !!(e && e.offsetParent);
+  const blokVan = e => e && e.closest(BLOK);
+  function naam(e){
+    let n = labelVan(e).split(/\s[(—]|\s–\s|,/)[0].replace(/ hoofdgebouw| \/ voor-achter/, '').replace('Breedte / beukmaat', 'Beukmaat');
+    const b = blokVan(e), t = b && (b.querySelector('.tw-naam') || b.querySelector('[id*="titel"]'));
+    return n + (t && t.textContent.trim() ? ' · ' + t.textContent.trim().split('\n')[0].slice(0, 28) : '');
+  }
+  const toonWaarde = e => { const r = ruw(e); return r === '' ? 'leeg' : r.replace('.', ',') + ({ cm:' cm', graden:'°', m2:' m²', m:' m', aantal:'×' })[soort(e)]; };
+  const ruw = e => typeof cmRuweTekst === 'function' ? cmRuweTekst(e) : e.value;
+  function zet(e, tekst){      // tekst = wat er in het veld komt te staan
+    e.value = e.dataset.eenheid === 'cm' && tekst !== '' ? String(parseFloat(tekst.replace(',', '.'))/100) : tekst;
+    e.dispatchEvent(new Event('input', { bubbles:true })); e.dispatchEvent(new Event('change', { bubbles:true }));
+  }
+
+  // ---------- van spraak naar getal ----------
+  const EEN = { nul:0, 'één':1, twee:2, drie:3, vier:4, vijf:5, zes:6, zeven:7, acht:8, negen:9, tien:10, elf:11, twaalf:12, dertien:13, veertien:14, vijftien:15, zestien:16, zeventien:17, achttien:18, negentien:19 };
+  const TIEN = { twintig:20, dertig:30, veertig:40, vijftig:50, zestig:60, zeventig:70, tachtig:80, negentig:90 };
+  function woord(w){      // "vijfhonderdveertig" -> 540, "vierenvijftig" -> 54; anders null
+    if(w in EEN) return EEN[w]; if(w in TIEN) return TIEN[w];
+    let m = /^(.*?)honderd(?:en)?(.*)$/.exec(w);
+    if(m){ const h = m[1] === '' ? 1 : m[1] === 'een' ? 1 : woord(m[1]), r = m[2] === '' ? 0 : m[2] === 'een' ? 1 : woord(m[2]); return h === null || r === null ? null : h*100 + r; }
+    m = /^(een|één|twee|drie|vier|vijf|zes|zeven|acht|negen)(?:en|ën)(.+)$/.exec(w);
+    return m && m[2] in TIEN ? TIEN[m[2]] + (m[1] === 'een' ? 1 : EEN[m[1]]) : null;
+  }
+  function schoon(t){
+    t = ' ' + t.toLowerCase().replace(/[’']/g, '').replace(/\s+/g, ' ') + ' ';
+    t = t.replace(/ anderhalve? meter/g, ' 1,50 meter').replace(/ (twee|drie|vier|vijf|zes|zeven|acht|negen)[eë]nhalve? /g, (_, w) => ' ' + EEN[w] + ',50 ');
+    t = t.replace(/ (\S+?) en (?:een )?halve? /g, (a, w) => { const n = /^\d+$/.test(w) ? w : woord(w); return n === null ? a : ' ' + n + ',50 '; });
+    t = t.replace(/ een (?=(meter|komma|honderd|\d))/g, ' 1 ');
+    t = t.replace(/[a-zéë]+/g, w => { const n = woord(w); return n === null ? w : String(n); });
+    return t.replace(/ ?(komma|punt) ?(?=\d)/g, ',').replace(/centimeters?|\bcenti\b/g, 'cm').replace(/millimeters?/g, 'mm').replace(/\bmeters?\b/g, 'm').replace(/\bgraden\b|°/g, ' graden ');
+  }
+  // Laatste getal in dit stukje tekst, voor een veld van deze soort -> {t: tekst voor het veld, let: twijfel}
+  function getalVoor(t, e){
+    const s = soort(e), rond = x => String(Math.round(x*10)/10), l = labelVan(e).toLowerCase();
+    if(s === 'aantal'){ const m = t.match(/\d+/g); return m ? { t:m[m.length - 1] } : null; }
+    if(s === 'graden' || s === 'm2'){ const m = t.match(/\d+(?:[.,]\d+)?/g); if(!m) return null; const v = m[m.length - 1].replace(',', '.'); return { t:v, let: s === 'graden' && !(+v > 0 && +v < 90) }; }
+    // m en cm: "5,40 m", "5 m 40", "5:40", "5 40", "540", "9 m", "85 cm"
+    const RE = /(\d+) ?m\b ?(?:en )?(\d{1,2})(?!\d)(?![.,:]\d)( ?cm)?|(\d+)([.,:])(\d{1,3})(?!\d) ?(cm|mm|m)?\b|(?<![\d.,])(\d{1,2}) (\d{2})(?! ?\d)(?! ?(?:mm|m)\b)|(\d+) ?(cm|mm|m)?\b/g;
+    let m, uit = null;
+    while((m = RE.exec(t))){
+      let cm, twijfel = false;
+      if(m[1] !== undefined){ cm = +m[1]*100 + +m[2]; twijfel = m[2].length === 1 && !m[3]; }
+      else if(m[4] !== undefined){
+        if(m[5] === '.' && m[6].length === 3 && !m[7]) cm = +(m[4] + m[6]);
+        else { const v = +(m[4] + '.' + m[6]); cm = m[7] === 'cm' ? v : m[7] === 'mm' ? v/10 : m[7] === 'm' || v < 20 ? v*100 : v; }
+      }
+      else if(m[8] !== undefined) cm = +m[8]*100 + +m[9];
+      else {
+        const v = +m[10], u = m[11];
+        if(u === 'm') cm = v*100; else if(u === 'mm') cm = v/10; else if(u === 'cm') cm = v;
+        else if(!/afstand|dikte|begint|boven|voet/.test(l) && v > 0 && v < (/beukmaat|^diepte/.test(l) ? 20 : 10)) cm = v*100;      // "negen" bij de diepte = 9 meter
+        else cm = v;
+      }
+      uit = { cm, twijfel };
+    }
+    if(!uit) return null;
+    const c = uit.cm, vrij = /vrije hoogte/.test(l), huis = /beukmaat/.test(l) || /^diepte/.test(l) && !blokVan(e);
+    const raar = c > 3000 || vrij && (c < 180 || c > 600) || huis && c < 200;
+    return { t: s === 'm' ? String(Math.round(c)/100) : rond(c), let: uit.twijfel || raar };
+  }
+
+  // Genoemde maten: eerst in het blok van het gekozen veld, anders in de woning zelf
+  const NAMEN = [
+    { n:'beukmaat', re:/\b(?:beuk|boek|breuk|beuken|deuk)[ -]?(?:maat|maten|mat)\b/, l:/beukmaat/, id:'vloer-lengte' },
+    { n:'vrije hoogte', re:/\b(?:vrije|vrij|friese) hoogte\b/, l:/^vrije hoogte/, id:'vloer-verdiepingshoogte' },
+    { n:'dakhelling', re:/\b(?:dak ?helling|hellings?hoek|helling)\b/, l:/^(hellingshoek|dakhelling (l|r|v|a))/, id:'gs-hellingshoek' },
+    { n:'breedte', re:/\b(?:breedte|breed|brede)\b/, l:/^breedte/ },
+    { n:'diepte', re:/\b(?:diepte|diep)\b/, l:/^diepte/, id:'vloer-breedte' },
+    { n:'hoogte', re:/\b(?:hoogte|hoog)\b/, l:/^(hoogte|vrije hoogte)/ },
+    { n:'aantal', re:/\baantal\b/, l:/^aantal/ },
+    { n:'oppervlakte', re:/\b(?:oppervlakte|oppervlak)\b/, l:/oppervlakte/ }
+  ];
+  function veldVoor(N, d){
+    const b = blokVan(d);
+    if(b){ const v = [...b.querySelectorAll('input[type=text]')].find(e => isMaatveld(e) && zichtbaar(e) && N.l.test(labelVan(e).toLowerCase())); if(v) return v; if(N.n === 'diepte' || N.n === 'vrije hoogte') return null; }
+    const e = N.id && el(N.id); return e && isMaatveld(e) ? e : null;
+  }
+  function ontleed(tekst, d){      // -> [{e, t, let}], gemist
+    let t = schoon(tekst); const f = t.lastIndexOf(' fout '); if(f >= 0) t = t.slice(f + 5);
+    const pl = []; let rest = t;
+    NAMEN.forEach(N => { const re = new RegExp(N.re.source, 'g'); rest = rest.replace(re, (m, ...a) => { const i = a[a.length - 2]; pl.push({ N, i, eind:i + m.length }); return '#'.repeat(m.length); }); });
+    pl.sort((a, b) => a.i - b.i);
+    const uit = [], gemist = [];
+    const doe = (e, stuk, n) => { if(!e){ if(/\d/.test(stuk)) gemist.push(n); return; } const g = getalVoor(stuk, e); if(g) uit.push({ e, ...g }); };
+    if(d) doe(d, rest.slice(0, pl.length ? pl[0].i : undefined)); else if(!pl.length && /\d/.test(rest)) gemist.push('');
+    pl.forEach((p, i) => doe(veldVoor(p.N, d), rest.slice(p.eind, i + 1 < pl.length ? pl[i + 1].i : undefined), p.N.n));
+    return { uit, gemist, fout: f >= 0 };
+  }
+  window.spraakOntleed = (tekst, id) => ontleed(tekst, id ? el(id) : null).uit.map(x => [x.e.id || x.e.dataset.tw, x.t, !!x.let]);   // voor de test
+
+  // ---------- toestand ----------
+  let aan = false, rec = null, doel = null, historie = [], sessie = {}, pauze = null, stilte = null, snel = 0;
+  function meld(groot, klein, let_){ balk.hidden = false; balk.classList.toggle('let', !!let_); el('sp-groot').textContent = groot; el('sp-klein').textContent = klein || ''; el('sp-terug').disabled = !historie.length; }
+  function knopBij(){ knop.classList.toggle('aan', aan); knop.classList.toggle('luistert', !!rec); knop.setAttribute('aria-pressed', aan); }
+  function markeer(e){ document.querySelectorAll('.sp-doel').forEach(x => x.classList.remove('sp-doel')); doel = e; if(e) e.classList.add('sp-doel'); }
+  function terugzetten(l){ l.slice().reverse().forEach(x => { if(x.e.isConnected) zet(x.e, x.oud); }); }
+  function draaiTerug(){
+    const l = historie.pop(); if(!l) return;
+    terugzetten(l); Object.values(sessie).forEach(r => { if(r.l === l){ r.l = null; r.klaar = true; } });
+    meld(naam(l[0].e) + ' ' + toonWaarde(l[0].e), 'Teruggedraaid. Zeg de maat opnieuw.');
+  }
+  function verwerk(i, tekst){      // mag vaker komen voor hetzelfde stukje spraak: dan eerst terugzetten, dan opnieuw
+    const r = sessie[i] = sessie[i] || {}; if(r.tekst === tekst || r.klaar && !tekst.startsWith(r.tekst || '\u0000')) return;
+    if(r.klaar){ const n = tekst.slice(r.tekst.length); r.klaar = false; r.knip = (r.knip || 0) + r.tekst.length; if(!n.trim()) return; }
+    r.tekst = tekst; const nu = tekst.slice(r.knip || 0);
+    if(/\b(stop|microfoon uit|spraak uit)\b/i.test(nu)){ stop(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan.'); return; }
+    const { uit, gemist, fout } = ontleed(nu, doel && doel.isConnected ? doel : null);
+    const had = !!r.l;
+    if(had){ terugzetten(r.l); historie = historie.filter(x => x !== r.l); r.l = null; }
+    if(fout && !had && !r.fout && !uit.length){ r.fout = true; draaiTerug(); return; }
+    if(!uit.length){
+      if(gemist.length) meld(gemist[0] ? '"' + gemist[0] + '" kan ik hier niet plaatsen' : 'Bij welk veld hoort dit?', 'Gehoord: ' + nu.trim() + '. Tik eerst het veld aan.', true);
+      else if(fout) meld('Teruggedraaid', 'Zeg de maat opnieuw.'); else meld(doel ? naam(doel) : 'Geen maat herkend', 'Gehoord: ' + nu.trim());
+      return;
+    }
+    r.l = []; uit.forEach(x => { r.l.push({ e:x.e, oud:ruw(x.e) }); zet(x.e, x.t); x.e.classList.add('sp-gevuld'); setTimeout(() => x.e.classList.remove('sp-gevuld'), 1600); });
+    historie.push(r.l); if(historie.length > 50) historie.shift();
+    const let_ = uit.some(x => x.let);
+    meld(uit.map(x => naam(x.e).split(' · ')[0] + ' ' + toonWaarde(x.e)).join(' · '), (let_ ? '⚠️ Klopt dit? ' : '') + 'Gehoord: ' + nu.trim() + (gemist.length ? ' — niet geplaatst: ' + gemist.join(', ') : ''), let_);
+  }
+  let wacht = null;      // nog niet verwerkt stukje: {i, tekst}
+  function spoel(){ clearTimeout(pauze); if(wacht){ const w = wacht; wacht = null; verwerk(w.i, w.tekst); } }
+  function stilteKlok(){ clearTimeout(stilte); stilte = setTimeout(() => { stop(); meld('Microfoon uit', 'Een minuut niets gehoord. Tik een veld aan om verder te gaan.'); }, 60000); }
+
+  function luister(){
+    const r = new Herkenner(), begin = Date.now(); rec = r; sessie = {}; wacht = null;
+    r.lang = 'nl-NL'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+    r.onresult = ev => {
+      if(rec !== r) return; stilteKlok();
+      for(let i = ev.resultIndex; i < ev.results.length; i++){
+        const tekst = ev.results[i][0].transcript;
+        if(wacht && wacht.i !== i) spoel(); if(rec !== r) return;
+        if(ev.results[i].isFinal){ if(wacht && wacht.i === i) wacht = null; verwerk(i, tekst); if(rec !== r) return; }
+        else { wacht = { i, tekst }; el('sp-klein').textContent = '… ' + tekst; clearTimeout(pauze); pauze = setTimeout(spoel, 900); }      // iOS meldt lang niet altijd 'klaar': een korte pauze is genoeg
+      }
+    };
+    r.onerror = ev => {
+      if(rec !== r || ev.error === 'no-speech' || ev.error === 'aborted') return;
+      const uitleg = { 'not-allowed':'Geef de microfoon toestemming voor deze pagina.', 'service-not-allowed':'Zet Siri en dicteren aan in de instellingen, of open de pagina in Safari.', 'audio-capture':'Geen microfoon gevonden.', 'network':'Spraak heeft hier internet nodig.', 'language-not-supported':'Nederlands is op dit apparaat niet beschikbaar.' };
+      stop(); meld('Spraak werkt nu niet', uitleg[ev.error] || 'Foutmelding: ' + ev.error, true);
+    };
+    r.onend = () => {      // browsers stoppen vanzelf na een stilte: gewoon weer verder luisteren
+      if(rec !== r) return; spoel(); if(rec !== r) return;
+      snel = Date.now() - begin < 700 ? snel + 1 : 0;
+      if(snel > 4){ stop(); meld('Spraak valt steeds stil', 'Tik het veld nog eens aan. Helpt dat niet: pagina verversen.', true); return; }
+      setTimeout(() => { if(rec === r) start(); }, 200);
+    };
+    try { r.start(); } catch(e){ rec = null; meld('Spraak start niet', 'Tik het veld nog eens aan.', true); }
+    knopBij();
+  }
+  function start(){ stilteKlok(); luister(); }
+  function stop(){
+    const r = rec; rec = null; clearTimeout(stilte); clearTimeout(pauze); wacht = null;
+    if(r){ try { r.abort(); } catch(_) {} } markeer(null); knopBij();
+  }
+  function kies(e){
+    if(rec) spoel();      // wat net gezegd is hoort nog bij het vorige veld
+    const oud = rec; rec = null; if(oud){ try { oud.abort(); } catch(_) {} }
+    snel = 0; markeer(e); meld(naam(e), 'Ik luister: zeg de maat. Nog eens tikken = microfoon uit.');
+    if(oud){ knop.classList.add('luistert'); setTimeout(() => { if(aan && doel === e && !rec) start(); }, 250); } else start();      // de vorige moet eerst losgelaten zijn
+  }
+  function zetAan(){
+    if(!Herkenner){ meld('Geen spraak in deze browser', 'Gebruik Safari op iPhone en iPad, of Edge of Chrome op de pc.', true); return; }
+    aan = true; if(document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
+    snel = 0; start(); meld('Ik luister', 'Tik een veld aan en zeg de maat, of zeg bijvoorbeeld: beukmaat 5 meter 40.');
+  }
+  function zetUit(){ if(rec) spoel(); stop(); aan = false; balk.hidden = true; document.querySelectorAll('input[data-sp-im]').forEach(e => { const v = e.dataset.spIm; if(v) e.setAttribute('inputmode', v); else e.removeAttribute('inputmode'); delete e.dataset.spIm; }); knopBij(); if(document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur(); }
+
+  // ---------- bediening ----------
+  knop.addEventListener('click', () => aan ? zetUit() : zetAan());
+  el('sp-dicht').addEventListener('click', zetUit);
+  el('sp-terug').addEventListener('click', draaiTerug);
+  // geen toetsenbord over het scherm zolang spraak aan staat
+  document.addEventListener('pointerdown', e => { const v = e.target; if(aan && isMaatveld(v) && v.dataset.spIm === undefined){ v.dataset.spIm = v.getAttribute('inputmode') || ''; v.setAttribute('inputmode', 'none'); } }, true);
+  document.addEventListener('click', e => {
+    const v = e.target; if(!aan || !isMaatveld(v)) return;
+    if(v === doel && rec){ spoel(); stop(); v.blur(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan. Typen? Zet 🎤 uit.'); } else kies(v);
+  });
+  // schets, 3D en foto hebben een eigen scherm: daar luisteren we niet
+  new MutationObserver(() => { const weg = !el('sk-laag').hidden; knop.style.display = weg ? 'none' : ''; if(weg && aan) zetUit(); }).observe(el('sk-laag'), { attributes:true, attributeFilter:['hidden'] });
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden' && rec){ spoel(); stop(); meld('Microfoon uit', 'Tik een veld aan om verder te gaan.'); } });
+})();
+</script>
+<!-- ============================================================
      3D — vormmodel rechtstreeks uit de invoer (geen internet of bibliotheek nodig, eigen WebGL-tekenaar).
      Assen in m: x vanaf de linkergevel, y vanaf de voorgevel naar achteren, z vanaf de BG-vloer.
      Ramen en deuren komen op dezelfde plek als in de gevelaanzichten (rdPlanGevel / rdVerdeel).
