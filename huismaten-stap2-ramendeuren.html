@@ -2057,6 +2057,8 @@ let rekenMeldingen = [];
 function melding(tekst){ if(!rekenMeldingen.includes(tekst)) rekenMeldingen.push(tekst); }
 
 // Leest een getal uit een invoerveld (komma of punt). Leeg/ongeldig -> NaN.
+// Zelf ingevuld (getypt of ingesproken)? Niet: Excel-import, herstel of automatisch doorgerekend.
+function eigenInvoer(e){ return e.isTrusted || e.spraak === true; }
 function veldGetal(id){
   const el = document.getElementById(id);
   if(!el) return NaN;
@@ -4235,7 +4237,7 @@ function voegUitbouwToe(){
   document.getElementById('ub-lagen-'+id).addEventListener('change', onUitbouwWijziging);
   // Zelf een hoogte typen = overschrijven; veld leegmaken = weer automatisch.
   document.getElementById('ub-hoogte-'+id).addEventListener('input', (e)=>{
-    if(e.isTrusted) u.hoogteTouched = document.getElementById('ub-hoogte-'+id).value.trim() !== '';
+    if(eigenInvoer(e)) u.hoogteTouched = document.getElementById('ub-hoogte-'+id).value.trim() !== '';
     onUitbouwWijziging();
   });
   document.getElementById('ub-daktype-'+id).addEventListener('change', ()=>{
@@ -4520,11 +4522,11 @@ const gsBeukmaat = document.getElementById('gs-beukmaat');
 const gsDiepte = document.getElementById('gs-diepte');
 let gsBeukmaatTouched = false;
 let gsDiepteTouched = false;
-gsBeukmaat.addEventListener('input', (e)=>{ if(e.isTrusted) gsBeukmaatTouched = gsBeukmaat.value.trim() !== ''; });
-gsDiepte.addEventListener('input', (e)=>{ if(e.isTrusted) gsDiepteTouched = gsDiepte.value.trim() !== ''; });
+gsBeukmaat.addEventListener('input', (e)=>{ if(eigenInvoer(e)) gsBeukmaatTouched = gsBeukmaat.value.trim() !== ''; });
+gsDiepte.addEventListener('input', (e)=>{ if(eigenInvoer(e)) gsDiepteTouched = gsDiepte.value.trim() !== ''; });
 const gsHoogte = document.getElementById('gs-hoogte');
 let gsHoogteTouched = false;
-gsHoogte.addEventListener('input', (e)=>{ if(e.isTrusted) gsHoogteTouched = gsHoogte.value.trim() !== ''; });
+gsHoogte.addEventListener('input', (e)=>{ if(eigenInvoer(e)) gsHoogteTouched = gsHoogte.value.trim() !== ''; });
 
 const gsZijvragen = document.getElementById('gs-zijvragen');
 const gsResultaten = document.getElementById('gs-resultaten');
@@ -5009,7 +5011,7 @@ function voegDakkapelToe(){
   });
   document.getElementById('dk-diepte-'+id).addEventListener('input', (e)=>{
     // zelf een diepte typen = overschrijven; leegmaken = weer automatisch
-    if(e.isTrusted) dk.diepteTouched = document.getElementById('dk-diepte-'+id).value.trim() !== '';
+    if(eigenInvoer(e)) dk.diepteTouched = document.getElementById('dk-diepte-'+id).value.trim() !== '';
     onDakkapelWijziging();
   });
   document.getElementById('dk-afstand-'+id).addEventListener('input', onDakkapelWijziging);
@@ -5491,14 +5493,14 @@ function voegRaamDeurToe(kopieerVan){
   // Typ je zelf een breedte of hoogte, dan geldt die maat: een (gekopieerde) oppervlakte vervalt.
   ['rd-breedte-','rd-hoogte-'].forEach(pref=>{
     document.getElementById(pref+id).addEventListener('input', e=>{
-      if(!e.isTrusted) return;                      // alleen echte invoer, niet bij Excel-import/herstel
+      if(!eigenInvoer(e)) return;                      // alleen echte invoer, niet bij Excel-import/herstel
       const oppEl = document.getElementById('rd-opp-'+id);
       if(oppEl && oppEl.value !== ''){ oppEl.value = ''; delete rd.vorm; onRamenDeurenWijziging(); }
     });
   });
   // Zelf de oppervlakte leegmaken = ook de onthouden vorm weg
   document.getElementById('rd-opp-'+id).addEventListener('input', e=>{
-    if(e.isTrusted && document.getElementById('rd-opp-'+id).value.trim()==='') delete rd.vorm;
+    if(eigenInvoer(e) && document.getElementById('rd-opp-'+id).value.trim()==='') delete rd.vorm;
   });
 
   toggleRaamDeurVelden(id);
@@ -12513,7 +12515,7 @@ window.spraakMotor = (function(){
   const ruw = e => typeof cmRuweTekst === 'function' ? cmRuweTekst(e) : e.value;
   function zet(e, tekst){      // tekst = wat er in het veld komt te staan
     e.value = e.dataset.eenheid === 'cm' && tekst !== '' ? String(parseFloat(tekst.replace(',', '.'))/100) : tekst;
-    e.dispatchEvent(new Event('input', { bubbles:true })); e.dispatchEvent(new Event('change', { bubbles:true }));
+    ['input', 'change'].forEach(t => { const ev = new Event(t, { bubbles:true }); ev.spraak = true; e.dispatchEvent(ev); });
   }
 
   // ---------- van spraak naar getal ----------
@@ -12605,7 +12607,7 @@ window.spraakMotor = (function(){
   function draaiTerug(){
     const l = historie.pop(); if(!l) return;
     terugzetten(l); Object.values(sessie).forEach(r => { if(r.l === l) verzegel(r); });
-    meld(naam(l[0].e) + ' ' + toonWaarde(l[0].e), 'Teruggedraaid. Zeg de maat opnieuw.');
+    const x = l[l.length - 1].e; meld(naam(x) + ' ' + toonWaarde(x), 'Teruggedraaid. Zeg de maat opnieuw.');
   }
   function verwerk(i, tekst){      // mag vaker komen voor hetzelfde stukje spraak: dan eerst terugzetten, dan opnieuw
     const r = sessie[i] = sessie[i] || {}; if(r.tekst === tekst) return; r.tekst = tekst;
@@ -12623,7 +12625,7 @@ window.spraakMotor = (function(){
       else if(fout) meld('Teruggedraaid', 'Zeg de maat opnieuw.'); else meld(doel ? naam(doel) : 'Geen maat herkend', 'Gehoord: ' + nu.trim());
       return;
     }
-    r.l = []; uit.forEach(x => { r.l.push({ e:x.e, oud:ruw(x.e) }); zet(x.e, x.t); x.e.classList.add('sp-gevuld'); setTimeout(() => x.e.classList.remove('sp-gevuld'), 1600); });
+    r.l = []; uit.forEach(x => { const m = /^rd-(?:breedte|hoogte)-(\d+)$/.exec(x.e.id), o = m && el('rd-opp-' + m[1]); if(o && ruw(o) !== '') r.l.push({ e:o, oud:ruw(o) }); r.l.push({ e:x.e, oud:ruw(x.e) }); zet(x.e, x.t); x.e.classList.add('sp-gevuld'); setTimeout(() => x.e.classList.remove('sp-gevuld'), 1600); });
     historie.push(r.l); if(historie.length > 50) historie.shift();
     const let_ = uit.some(x => x.let);
     meld(uit.map(x => naam(x.e).split(' · ')[0] + ' ' + toonWaarde(x.e)).join(' · '), (let_ ? '⚠️ Klopt dit? ' : '') + 'Gehoord: ' + nu.trim() + (gemist.length ? ' — niet geplaatst: ' + gemist.join(', ') : ''), let_);
@@ -12708,7 +12710,7 @@ window.spraakMotor = (function(){
   .op-kop button{ width:44px; height:44px; border:0; background:none; font-size:1.15rem; cursor:pointer; }
   #op-tekst{ width:100%; min-height:92px; padding:10px; border:1px solid #b9aede; border-radius:9px; font:inherit; font-size:1.05rem; resize:vertical; box-sizing:border-box; }
   #op-tekst.luistert{ border-color:#2b9348; box-shadow:0 0 0 3px rgba(43,147,72,.25); }
-  .op-knoppen{ display:flex; gap:8px; margin-top:8px; }
+  .op-knoppen{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; } #op-mic{ flex:1 1 100%; }
   .op-knoppen button{ flex:1; min-height:48px; border-radius:9px; font-size:.95rem; font-weight:600; cursor:pointer; border:1px solid #2a2340; background:#fff; color:#2a2340; }
   #op-mic.wacht{ background:#c92a2a; border-color:#c92a2a; color:#fff; } #op-mic.luistert{ background:#2b9348; border-color:#2b9348; color:#fff; } #op-bewaar{ background:#2a2340 !important; color:#fff !important; }
   #op-melding{ font-size:.8rem; color:#8f3a05; margin-top:6px; } #op-melding:empty{ display:none; }
@@ -12722,7 +12724,7 @@ window.spraakMotor = (function(){
   <div class="op-kop"><span id="op-titel">Opmerking</span><button type="button" id="op-dicht" aria-label="Sluiten">✕</button></div>
   <textarea id="op-tekst" placeholder="Bijv. dak achter 40 mm isolatie" aria-label="Opmerking"></textarea>
   <div id="op-melding" role="status"></div>
-  <div class="op-knoppen"><button type="button" id="op-mic">🎤 Inspreken</button><button type="button" id="op-bewaar">✓ Bewaar</button></div>
+  <div class="op-knoppen"><button type="button" id="op-mic">🎤 Inspreken</button><button type="button" id="op-volgende">＋ Volgende</button><button type="button" id="op-bewaar">✓ Klaar</button></div>
   <div id="op-lijst" style="margin-top:12px;"></div>
 </div></div>
 <script>
@@ -12779,6 +12781,8 @@ window.spraakMotor = (function(){
     veld.value = ''; bewerk = -1; el('op-melding').textContent = ''; laag.hidden = false; toon();
     if(spraak || graag) begin();      // je was al aan het inspreken: meteen luisteren
   }
+  // Bewaren en meteen door met de volgende; was je aan het inspreken, dan luistert hij weer
+  el('op-volgende').addEventListener('click', () => { const door = rec || graag; el('op-melding').textContent = ''; if(!net(veld.value)){ if(door){ if(!rec) begin(); } else veld.focus(); return; } bewaar(); if(door) begin(); else veld.focus(); });
   function sluit(){ bewaar(); laag.hidden = true; verversTabel(); }
   el('op-knop').addEventListener('click', open);
   el('op-dicht').addEventListener('click', sluit); el('op-bewaar').addEventListener('click', sluit);
