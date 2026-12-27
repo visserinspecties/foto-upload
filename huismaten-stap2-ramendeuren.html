@@ -12455,9 +12455,19 @@ try { autosaveToonBanner(); } catch(e) { console.warn('autosave-banner', e); }
    echt klaar is niets op (wel 'start', geen tekst). Daarom: één exemplaar, en pas opnieuw starten na 'end'. */
 window.spraakMotor = (function(){
   const Herkenner = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let vers = 0, nieuw = false;      // aantal keren zelf vernieuwd; bij 'end' een nieuw exemplaar maken
   let h = null, bezig = false, wissel = false, klant = null, begin = 0, snel = 0, log = [], nood = null, stil = null;
   const noteer = t => { if(log[log.length - 1] !== t) log.push(t); if(log.length > 8) log.shift(); };
-  function groen(){ if(!klant || wissel || klant.isGroen) return; klant.isGroen = true; klant.groen(); clearTimeout(stil); const k = klant; stil = setTimeout(() => { if(klant === k && !k.kreeg) k.niets(log.join(' · ')); }, 8000); }
+  function groen(){ if(!klant || wissel || klant.isGroen) return; klant.isGroen = true; klant.groen(); waak(klant); }
+  function waak(k){
+    clearTimeout(stil); if(k.kreeg) return; const iets = log.includes('geluid') || log.includes('spraak');
+    stil = setTimeout(() => {
+      if(klant !== k || k.kreeg || !bezig || wissel) return;
+      if(!iets && (log.includes('geluid') || log.includes('spraak'))){ waak(k); return; }      // er komt wel geluid binnen: nog even geduld
+      if(vers < 2){ vers++; log = ['opnieuw ' + vers]; k.isGroen = false; k.einde(); nieuw = true; wissel = true; loslaten(); return; }
+      k.niets(log.join(' · '));
+    }, 5000);
+  }
   function maak(){
     const x = new Herkenner(); x.lang = 'nl-NL'; x.continuous = true; x.interimResults = true; x.maxAlternatives = 1;
     const van = f => ev => { if(h === x) f(ev); };
@@ -12466,7 +12476,7 @@ window.spraakMotor = (function(){
     x.onresult = van(ev => { noteer('tekst'); if(!klant || wissel) return; groen(); klant.kreeg = true; klant.resultaat(ev); });
     x.onerror = van(ev => { noteer('fout ' + ev.error); if(!klant || wissel || ev.error === 'no-speech' || ev.error === 'aborted') return; const k = klant; klant = null; k.fout(ev.error); });
     x.onend = van(() => {
-      noteer('eind'); bezig = false; clearTimeout(nood); if(!klant) return;
+      noteer('eind'); bezig = false; clearTimeout(nood); if(nieuw || !klant){ nieuw = false; h = null; } if(!klant) return;      // na een bewuste stop de volgende keer met een vers exemplaar beginnen
       if(wissel){ wissel = false; echt(); return; }
       const k = klant; k.isGroen = false; k.einde(); if(klant !== k) return;
       snel = Date.now() - begin < 700 ? snel + 1 : 0; if(snel > 4){ klant = null; k.fout('steeds stil'); return; }
@@ -12481,7 +12491,7 @@ window.spraakMotor = (function(){
   function loslaten(){ const x = h; clearTimeout(nood); nood = setTimeout(() => { if(h === x && bezig){ noteer('losgelaten'); h = null; bezig = false; if(klant){ wissel = false; echt(); } } }, 1500); try { x.abort(); } catch(_) {} }
   return {
     kan: !!Herkenner,
-    start(k){ klant = k; k.isGroen = false; k.kreeg = false; snel = 0; log = []; if(bezig){ wissel = true; loslaten(); } else echt(); },
+    start(k){ klant = k; k.isGroen = false; k.kreeg = false; snel = 0; vers = 0; log = []; if(bezig){ wissel = true; loslaten(); } else echt(); },
     stop(k){ if(klant !== k) return; klant = null; wissel = false; clearTimeout(stil); if(bezig) loslaten(); }
   };
 })();
@@ -12508,6 +12518,7 @@ window.spraakMotor = (function(){
   const blokVan = e => e && e.closest(BLOK);
   function naam(e){
     let n = labelVan(e).split(/\s[(—]|\s–\s|,/)[0].replace(/ hoofdgebouw| \/ voor-achter/, '').replace('Breedte / beukmaat', 'Beukmaat');
+    const vz = /gevelhoogte-(voor|achter)/.exec(e.id); if(vz) n += ' ' + vz[1];      // asymmetrisch dak: twee velden met hetzelfde label
     const b = blokVan(e), t = b && (b.querySelector('.tw-naam') || b.querySelector('[id*="titel"]'));
     return n + (t && t.textContent.trim() ? ' · ' + t.textContent.trim().split('\n')[0].slice(0, 28) : '');
   }
