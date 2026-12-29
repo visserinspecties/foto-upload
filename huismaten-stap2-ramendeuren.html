@@ -458,6 +458,13 @@
     <button class="btn-secondary" id="btn-toevoegen-inham">+ Inham toevoegen</button>
   </div>
 
+  <details id="cn-kaart" style="margin:18px 0 14px;">
+    <summary><b>🧱 Isolatie en spouw</b> <span id="cn-kop" class="hint"></span></summary>
+    <p class="hint">Eén regel per soort vlak. Heeft een uitbouw of een gevel een andere opbouw? Voeg dan een afwijking toe; die gaat voor op de regel erboven. Telt niet mee in de m².</p>
+    <div id="cn-rijen"></div>
+    <div class="btn-row"><button type="button" class="btn-secondary" id="cn-toevoegen">+ Afwijkend vlak</button></div>
+  </details>
+
   <div id="gs-resultaten"></div>
 </div>
 
@@ -763,6 +770,15 @@
         <option value="++">HR++-glas</option>
         <option value="Vz">Voorzetraam</option>
         <option value="+++">Triple glas</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="rd-standaard-kozijn">Standaard kozijn (voor alle ramen)</label>
+      <select id="rd-standaard-kozijn">
+        <option value="">— kies —</option>
+        <option value="hk">Hout of kunststof</option>
+        <option value="m">Metaal</option>
+        <option value="mt">Metaal, thermisch onderbroken</option>
       </select>
     </div>
   </div>
@@ -5108,6 +5124,22 @@ const RD_GLASTYPE_LABELS = {'':'— kies —', e:'Enkel glas', D:'Dubbel glas', 
 const RD_ISOLATIE_LABELS = {on:'Ongeïsoleerd', iso:'Geïsoleerd'};
 const RD_VERDIEPING_ZOLDER = 'zolder';
 
+// Kozijn: leeg bij een raam = de standaard bovenin. Paneel: isolatie + dikte. Kwaliteitsverklaring: alleen vastleggen, kiezen doe je in Vabi.
+const RD_KOZIJN_LABELS = {hk:'Hout of kunststof', m:'Metaal', mt:'Metaal, thermisch onderbroken'};
+const RD_KOZIJN_KORT = {hk:'hout/kunststof', m:'metaal', mt:'metaal therm. onderbroken'};
+const RD_PANEELISO_LABELS = {onb:'Isolatie onbekend', on:'Ongeïsoleerd', iso:'Geïsoleerd'};
+const rdStandaardKozijnSel = document.getElementById('rd-standaard-kozijn');
+function rdStandaardKozijn(){ return rdStandaardKozijnSel ? rdStandaardKozijnSel.value : ''; }
+if(rdStandaardKozijnSel) rdStandaardKozijnSel.addEventListener('change', ()=>onRamenDeurenWijziging());
+function rdPaneelTekst(d){ return (RD_PANEELISO_LABELS[d.paneelIso] || '').toLowerCase() + (d.paneelIso === 'iso' && d.paneelDikte ? ` ${d.paneelDikte} mm` : ''); }
+// Alleen noemen wat afwijkt van de standaard, anders worden de regels te lang.
+function rdKenmerkKort(d){
+  const uit = [];
+  if(d.kozijn && d.kozijn !== rdStandaardKozijn()) uit.push(RD_KOZIJN_KORT[d.kozijn]);
+  if(d.kv) uit.push('KV');
+  return uit.length ? ', ' + uit.join(', ') : '';
+}
+
 function rdStandaardGlas(){ return rdStandaardGlasSel ? rdStandaardGlasSel.value : ''; }
 
 function ramenDeurenOrientatieOpties(){
@@ -5220,7 +5252,10 @@ function rdSamenvattingTekst(rd){
   if(d.type === 'deurmetraam' && d.raamBreedte > 0 && d.raamHoogte > 0) maat += ` (raam ${m2(d.raamBreedte)} × ${m2(d.raamHoogte)})`;
   delen.push(maat);
   if(d.type === 'deur' || d.type === 'deurmetraam') delen.push(d.isolatie === 'iso' ? 'geïsoleerd' : 'ongeïsoleerd');
+  if(d.type === 'paneel') delen.push(rdPaneelTekst(d));
   if(d.type !== 'deur' && d.type !== 'paneel' && d.glastype) delen.push(RD_GLAS_KORT[d.glastype] || d.glastype);
+  if(d.kozijn && d.kozijn !== rdStandaardKozijn()) delen.push(RD_KOZIJN_KORT[d.kozijn]);
+  if(d.kv) delen.push('kwaliteitsverklaring');
   if(d.aantal > 1) delen.push(d.aantal + '×');
   if(d.zonwering) delen.push('zonwering' + (RD_ZONWERING_TYPES[d.zonweringType] ? ' ' + RD_ZONWERING_TYPES[d.zonweringType].toLowerCase() : ''));
   return {tekst: delen.join(' · '), leeg:false};
@@ -5283,6 +5318,11 @@ function toggleRaamDeurVelden(id){
   if(zonWrap) zonWrap.style.display = (type==='deur' || type==='paneel') ? 'none' : 'flex';
   if((type==='deur' || type==='paneel')){ const zc = document.getElementById('rd-zonwering-'+id); if(zc) zc.checked = false; }
   rdZonUI(id);
+  const toon = (pre, aan) => { const w = document.getElementById(pre+id); if(w) w.style.display = aan ? '' : 'none'; };
+  toon('rd-kozijnwrap-', type!=='deur' && type!=='paneel');
+  toon('rd-paneelwrap-', type==='paneel');
+  toon('rd-paneeldiktewrap-', type==='paneel' && document.getElementById('rd-paneeliso-'+id)?.value === 'iso');
+  toon('rd-kvtekstwrap-', !!document.getElementById('rd-kv-'+id)?.checked);
   if(isoWrap) isoWrap.style.display = (type==='deur' || type==='deurmetraam') ? '' : 'none';
   if(glasLabel) glasLabel.textContent = (type==='deurmetraam') ? 'Glastype raam-in-deur' : 'Glastype';
   // Dakkoepel: ligt horizontaal in een plat dak — geen oriëntatie/plaats, maten = lengte × breedte van het glas (dagmaat)
@@ -5399,6 +5439,18 @@ function voegRaamDeurToe(kopieerVan){
         <label>Deur</label>
         <select id="rd-isolatie-${id}">${isoOptiesHtml}</select>
       </div>
+      <div class="field" id="rd-kozijnwrap-${id}" style="min-width:150px;">
+        <label for="rd-kozijn-${id}">Kozijn</label>
+        <select id="rd-kozijn-${id}"><option value="">Standaard</option>${optiesHtml(Object.entries(RD_KOZIJN_LABELS).map(([value,label])=>({value,label})))}</select>
+      </div>
+      <div class="field" id="rd-paneelwrap-${id}" style="display:none;">
+        <label for="rd-paneeliso-${id}">Paneel</label>
+        <select id="rd-paneeliso-${id}">${optiesHtml(Object.entries(RD_PANEELISO_LABELS).map(([value,label])=>({value,label})))}</select>
+      </div>
+      <div class="field" id="rd-paneeldiktewrap-${id}" style="display:none;flex:0 0 130px;">
+        <label for="rd-paneeldikte-${id}">Isolatie (mm)</label>
+        <input type="text" inputmode="numeric" class="numeric-input" id="rd-paneeldikte-${id}" placeholder="bv. 40">
+      </div>
       <div class="field" id="rd-zonwrap-${id}" style="flex:0 0 150px; flex-direction:row; align-items:flex-end; gap:8px; padding-bottom:10px;">
         <input type="checkbox" id="rd-zonwering-${id}" style="width:auto; margin:0;">
         <label for="rd-zonwering-${id}" style="margin:0;">Zonwering</label>
@@ -5426,6 +5478,16 @@ function voegRaamDeurToe(kopieerVan){
         <input type="text" inputmode="numeric" class="numeric-input" id="rd-raamhoogte-${id}" step="1" data-eenheid="cm" placeholder="bv. 100">
       </div>
     </div>
+    <div class="row">
+      <div class="field" style="display:flex; flex:0 0 190px; flex-direction:row; align-items:center; gap:8px; min-height:40px;">
+        <input type="checkbox" id="rd-kv-${id}" style="width:auto; margin:0;">
+        <label for="rd-kv-${id}" style="margin:0;">Kwaliteitsverklaring</label>
+      </div>
+      <div class="field" id="rd-kvtekstwrap-${id}" style="display:none;">
+        <label for="rd-kvtekst-${id}">Merk en type (kiezen doe je in Vabi)</label>
+        <input type="text" id="rd-kvtekst-${id}" placeholder="wat er op het glas of kozijn staat" style="width:100%;box-sizing:border-box;padding:9px 10px;font:inherit;border:1px solid #cfc9b8;border-radius:8px;background:#fff;">
+      </div>
+    </div>
     <div id="rd-resultaat-${id}" class="hint"></div>
     </div>
   `;
@@ -5440,8 +5502,9 @@ function voegRaamDeurToe(kopieerVan){
   });
   document.getElementById('rd-kop-'+id).addEventListener('click', ()=>rdKopKlik(id));
   document.getElementById('rd-zonwering-'+id).addEventListener('change', ()=>rdZonUI(id));
+  ['rd-kv-','rd-paneeliso-'].forEach(p=>document.getElementById(p+id).addEventListener('change', ()=>toggleRaamDeurVelden(id)));
   document.getElementById('rd-type-'+id).addEventListener('change', ()=>{ toggleRaamDeurVelden(id); onRamenDeurenWijziging(); });
-  ['rd-orientatie-','rd-verdieping-','rd-aantal-','rd-breedte-','rd-hoogte-','rd-opp-','rd-isolatie-','rd-raambreedte-','rd-raamhoogte-','rd-zonwering-','rd-zonweringtype-'].forEach(pref=>{
+  ['rd-orientatie-','rd-verdieping-','rd-aantal-','rd-breedte-','rd-hoogte-','rd-opp-','rd-isolatie-','rd-raambreedte-','rd-raamhoogte-','rd-zonwering-','rd-zonweringtype-','rd-kozijn-','rd-paneeliso-','rd-paneeldikte-','rd-kv-','rd-kvtekst-'].forEach(pref=>{
     const el = document.getElementById(pref+id);
     if(el){ el.addEventListener('input', onRamenDeurenWijziging); el.addEventListener('change', onRamenDeurenWijziging); }
   });
@@ -5461,7 +5524,7 @@ function voegRaamDeurToe(kopieerVan){
   // oppervlakte per stuk wordt overgenomen. De vorm (breedte:hoogte) onthouden we apart,
   // zodat het raam in de tekening dezelfde vorm houdt i.p.v. een vierkant.
   if(kopieerVan && kopieerVan.id){
-    ['type','verdieping','orientatie','plaats','koepelop','aantal','glastype','isolatie','raambreedte','raamhoogte','zonweringtype'].forEach(v=>{
+    ['type','verdieping','orientatie','plaats','koepelop','aantal','glastype','isolatie','raambreedte','raamhoogte','zonweringtype','kozijn','paneeliso','paneeldikte','kvtekst'].forEach(v=>{
       const van = document.getElementById('rd-'+v+'-'+kopieerVan.id);
       const naar = document.getElementById('rd-'+v+'-'+id);
       if(van && naar) naar.value = van.value;
@@ -5469,6 +5532,7 @@ function voegRaamDeurToe(kopieerVan){
     const zonVan = document.getElementById('rd-zonwering-'+kopieerVan.id);
     const zonNaar = document.getElementById('rd-zonwering-'+id);
     if(zonVan && zonNaar) zonNaar.checked = zonVan.checked;
+    document.getElementById('rd-kv-'+id).checked = !!document.getElementById('rd-kv-'+kopieerVan.id)?.checked;
     rd.glasHandmatig = !!kopieerVan.glasHandmatig;
 
     const getal = elId => parseFloat(String(document.getElementById(elId)?.value || '').replace(',','.'));
@@ -5543,6 +5607,12 @@ function berekenRaamDeurData(rd){
   // Geen glastype bij dit raam gekozen? Dan geldt het standaard glastype bovenin.
   const glastype = document.getElementById('rd-glastype-'+rd.id)?.value || rdStandaardGlas() || '';
   const isolatie = document.getElementById('rd-isolatie-'+rd.id)?.value || 'on';
+  const heeftGlas = type !== 'deur' && type !== 'paneel';
+  const kozijn = heeftGlas ? (document.getElementById('rd-kozijn-'+rd.id)?.value || rdStandaardKozijn()) : '';
+  const paneelIso = type === 'paneel' ? (document.getElementById('rd-paneeliso-'+rd.id)?.value || 'onb') : '';
+  const paneelDikte = paneelIso === 'iso' ? (parseFloat(String(document.getElementById('rd-paneeldikte-'+rd.id)?.value || '').replace(',','.')) || null) : null;
+  const kv = !!document.getElementById('rd-kv-'+rd.id)?.checked;
+  const kvTekst = kv ? (document.getElementById('rd-kvtekst-'+rd.id)?.value || '').replace(/[<>]/g,'').trim() : '';
   const zonweringAan = !!document.getElementById('rd-zonwering-'+rd.id)?.checked;
   const zonweringType = zonweringAan ? (document.getElementById('rd-zonweringtype-'+rd.id)?.value || '') : '';
 
@@ -5587,7 +5657,7 @@ function berekenRaamDeurData(rd){
 
   const isKoepelOp = type==='dakkoepel' ? rdKoepelOpInfo(document.getElementById('rd-koepelop-'+rd.id)?.value) : {op:null, label:'', zadel:false};
   return {
-    id:rd.id, naam:rd.naam, type, breedte, hoogte, uitOpp, oppIn: uitOpp ? oppIn : null, afgekapt, metVorm, aantal, glastype, isolatie, verdieping, plaats, plaatsInfo,
+    id:rd.id, naam:rd.naam, type, breedte, hoogte, uitOpp, oppIn: uitOpp ? oppIn : null, afgekapt, metVorm, aantal, glastype, isolatie, kozijn, paneelIso, paneelDikte, kv, kvTekst, verdieping, plaats, plaatsInfo,
     raamBreedte, raamHoogte,
     orientatieRaw, gevelKey,
     koepelOp: isKoepelOp.op, koepelOpLabel: isKoepelOp.label, koepelOpZadel: isKoepelOp.zadel,
@@ -5666,20 +5736,20 @@ function rdItemRegels(d){
     const nr = d.aantal>1 ? ` (${i+1} van ${d.aantal})` : '';
     if(d.raamOppStuk>0){
       const formule = isDR ? `${n2l(d.raamBreedte)} × ${n2l(d.raamHoogte)}` : d.uitOpp ? `${n2l(d.oppIn)} (oppervlakte ingevoerd)` : `${n2l(d.breedte)} × ${n2l(d.hoogte)}`;
-      uit.push({soort:'raam', opp:d.raamOppStuk, glastype:d.glastype, gevelKey:d.gevelKey,
+      uit.push({soort:'raam', opp:d.raamOppStuk, glastype:d.glastype, kozijn:d.kozijn, gevelKey:d.gevelKey,
         zonwering:d.zonwering, zonweringType:d.zonweringType,
-        label:`${d.naam}${nr}${isDR?' — raam in deur':''}${rdGlasKort(d.glastype) ? ' ('+rdGlasKort(d.glastype)+')' : ''} — ${orient}`, detail: rdGlasLabel(d.glastype) + (d.zonwering ? ', ' + rdZonTekst(true, d.zonweringType) : ''), formule});
+        label:`${d.naam}${nr}${isDR?' — raam in deur':''}${rdGlasKort(d.glastype) ? ' ('+rdGlasKort(d.glastype)+')' : ''}${rdKenmerkKort(d)} — ${orient}`, detail: rdGlasLabel(d.glastype) + (d.kozijn ? ', kozijn ' + RD_KOZIJN_LABELS[d.kozijn].toLowerCase() : '') + (d.kv ? ', kwaliteitsverklaring' + (d.kvTekst ? ' ' + d.kvTekst : '') : '') + (d.zonwering ? ', ' + rdZonTekst(true, d.zonweringType) : ''), formule});
     }
     if(d.deurOppStuk>0){
       const formule = isDR
         ? `${d.uitOpp ? n2l(d.oppIn) : n2l(d.breedte)+' × '+n2l(d.hoogte)} − ${n2l(d.raamBreedte)} × ${n2l(d.raamHoogte)}`
         : d.uitOpp ? `${n2l(d.oppIn)} (oppervlakte ingevoerd)` : `${n2l(d.breedte)} × ${n2l(d.hoogte)}`;
       uit.push({soort:'deur', opp:d.deurOppStuk, isolatie:d.isolatie, gevelKey:d.gevelKey,
-        label:`${d.naam}${nr}${isDR?' — deurdeel':''} — ${orient}`, detail: RD_ISOLATIE_LABELS[d.isolatie] || d.isolatie, formule});
+        label:`${d.naam}${nr}${isDR?' — deurdeel':''} — ${orient}`, detail: (RD_ISOLATIE_LABELS[d.isolatie] || d.isolatie) + (d.kv && !isDR ? ', kwaliteitsverklaring' + (d.kvTekst ? ' ' + d.kvTekst : '') : ''), formule});
     }
     if(d.paneelOppStuk>0){
-      uit.push({soort:'paneel', opp:d.paneelOppStuk, gevelKey:d.gevelKey,
-        label:`${d.naam}${nr} — ${orient}`, detail:'Paneel', formule: d.uitOpp ? `${n2l(d.oppIn)} (oppervlakte ingevoerd)` : `${n2l(d.breedte)} × ${n2l(d.hoogte)}`});
+      uit.push({soort:'paneel', opp:d.paneelOppStuk, paneelIso:d.paneelIso, paneelDikte:d.paneelDikte, gevelKey:d.gevelKey,
+        label:`${d.naam}${nr} (${rdPaneelTekst(d)})${d.kv ? ', KV' : ''} — ${orient}`, detail:'Paneel, ' + rdPaneelTekst(d) + (d.kvTekst ? ', ' + d.kvTekst : ''), formule: d.uitOpp ? `${n2l(d.oppIn)} (oppervlakte ingevoerd)` : `${n2l(d.breedte)} × ${n2l(d.hoogte)}`});
     }
   }
   return uit;
@@ -5758,8 +5828,8 @@ function rdZonUI(id){
   ['rd-zonuitroep-','rd-kopuitroep-'].forEach(p=>{ const el = document.getElementById(p+id); if(el) el.style.display = aan ? 'inline-block' : 'none'; });
 }
 function rdTypeNaam(r){
-  return r.soort==='raam' ? `ramen ${r.glastype ? rdGlasLabel(r.glastype).toLowerCase() : 'zonder glastype'}${r.zonwering ? ', ' + rdZonTekst(true, r.zonweringType) : ''}`
-       : r.soort==='paneel' ? 'panelen'
+  return r.soort==='raam' ? `ramen ${r.glastype ? rdGlasLabel(r.glastype).toLowerCase() : 'zonder glastype'}${r.kozijn && r.kozijn !== rdStandaardKozijn() ? ', ' + RD_KOZIJN_KORT[r.kozijn] : ''}${r.zonwering ? ', ' + rdZonTekst(true, r.zonweringType) : ''}`
+       : r.soort==='paneel' ? 'panelen ' + rdPaneelTekst(r)
        : `deuren ${(RD_ISOLATIE_LABELS[r.isolatie]||r.isolatie).toLowerCase()}`;
 }
 function rdLosRegels(regels, filter, naam){
@@ -5771,7 +5841,7 @@ function rdLosRegels(regels, filter, naam){
     data.filter(d=>d.verdieping===v).forEach(d=> rdItemRegels(d).forEach(r=>{
       regels.push({soort:'item', los:true, label:`↳ ${ramenDeurenVerdiepingLabel(v)}: ${r.label}`, opp:r.opp, detail:r.detail, formule:r.formule,
                    kleur: r.soort==='deur' ? 'deur' : r.soort==='paneel' ? 'paneel' : 'gevel'});
-      const sleutel = r.soort==='raam' ? 'raam|'+(r.glastype||'')+'|'+(r.zonwering?'zon:'+(r.zonweringType||''):'') : r.soort==='paneel' ? 'paneel' : 'deur|'+(r.isolatie||'on');
+      const sleutel = r.soort==='raam' ? 'raam|'+(r.glastype||'')+'|'+(r.kozijn||'')+'|'+(r.zonwering?'zon:'+(r.zonweringType||''):'') : r.soort==='paneel' ? 'paneel|'+r.paneelIso+'|'+(r.paneelDikte||'') : 'deur|'+(r.isolatie||'on');
       if(!groepen[sleutel]) groepen[sleutel] = Object.assign({}, r, {opp:0});
       groepen[sleutel].opp += r.opp;
     }));
@@ -5792,8 +5862,10 @@ function ramenDeurenSamenvattingRegels(regels){
   const std = rdStandaardGlas();
 
   // 1. Per verdieping, per stuk
-  kop('Ramen & deuren — controlelijst per verdieping (informatief, niet van bruto gevel-m² afgetrokken)');
+  kop('Ramen & deuren — niet van de bruto gevel afgetrokken');
   if(std) regels.push({soort:'info', label:'Standaard glastype', getal:null, eenheid:'', tekst:rdGlasLabel(std), kleur:KL});
+  if(rdStandaardKozijn()) regels.push({soort:'info', label:'Standaard kozijn', getal:null, eenheid:'', tekst:RD_KOZIJN_LABELS[rdStandaardKozijn()], kleur:KL});
+  data.filter(d=>d.kv).forEach(d=> regels.push({soort:'info', label:`${d.naam}: kwaliteitsverklaring`, getal:null, eenheid:'', tekst:d.kvTekst || 'merk en type nog invullen', kleur:KL}));
   let totaal = 0;
   rdVerdiepingVolgorde().forEach(v=>{
     const sel = data.filter(d=>d.verdieping===v);
@@ -8377,6 +8449,123 @@ function svgNaarCanvas(svg, pxPerMm){
 //   {soort:'eind', label, opp}  eindtotaal van de subtotalen erboven (kolom C)
 //   {soort:'info', label, tekst} gegevens / meldingen (tekst)
 // ============================================================
+// ============================================================
+// Isolatie en spouw per vlak (Schil-tab). Vaste regel per soort vlak + afwijkingen.
+// De laatste regel die past, geldt. Informatief: verandert geen m².
+// ============================================================
+const CN_GROEPEN = {gevel:'Gevels', schuin:'Schuin dak', plat:'Plat dak', vloer:'Begane grondvloer'};
+const CN_ISO = {'':'— kies —', on:'Ongeïsoleerd', iso:'Geïsoleerd', onb:'Onbekend'};
+const CN_SPOUW = {'':'— kies —', ja:'Met spouw', nee:'Zonder spouw', onb:'Onbekend'};
+let cnVolgendId = 1;
+const cnLeeg = (groep, vast) => ({id:cnVolgendId++, vast, groep, deel:vast ? 'alle' : 'hoofd', orient:'alle', iso:'', dikte:'', spouw:''});
+let cnRijen = Object.keys(CN_GROEPEN).map(g=>cnLeeg(g, true));
+function cnDelen(){
+  return [{value:'alle', label:'Hele woning'}, {value:'hoofd', label:'Hoofdgebouw'},
+    ...uitbouwen.map(u=>({value:'ub:'+u.id, label:u.naam})), ...dakkapellen.map(d=>({value:'dk:'+d.id, label:d.naam}))];
+}
+function cnDeelNaam(deel){ return (cnDelen().find(o=>o.value===deel) || {}).label || null; }
+function cnPast(rij, r){
+  if(rij.groep !== r.groep) return false;
+  if(rij.orient !== 'alle' && rij.orient !== r.orient) return false;
+  if(rij.deel === 'alle') return true;
+  const hoortBij = naam => r.label === naam || r.label.startsWith(naam + ' ');
+  if(rij.deel === 'hoofd') return ![...uitbouwen, ...dakkapellen].some(x=>hoortBij(x.naam));
+  const naam = cnDeelNaam(rij.deel);
+  return !!naam && hoortBij(naam);
+}
+// Voor de Vabi-xml: elk schilvlak met zijn opbouw
+function constructiesPerVlak(){
+  const x = berekenAlles();
+  return (x.schil.regels || []).map(r=>{
+    const c = cnRijen.filter(rij=>cnPast(rij, r)).pop();
+    return {groep:r.groep, orient:r.orient, label:r.label, opp:r.opp, isolatie:c ? c.iso : '', dikte:c && c.iso === 'iso' ? (parseFloat(String(c.dikte).replace(',','.')) || null) : null, spouw:c ? c.spouw : ''};
+  });
+}
+function cnGevuld(r){ return !!(r.iso || r.spouw); }
+function cnTekst(r){
+  const uit = [];
+  if(r.iso) uit.push(r.iso === 'onb' ? 'isolatie onbekend' : CN_ISO[r.iso].toLowerCase() + (r.iso === 'iso' ? (r.dikte ? ` ${r.dikte} mm` : ' (dikte onbekend)') : ''));
+  if(r.spouw && (r.groep === 'gevel' || r.groep === 'schuin' || r.groep === 'plat')) uit.push(r.spouw === 'onb' ? 'spouw onbekend' : CN_SPOUW[r.spouw].toLowerCase());
+  return uit.join(', ');
+}
+function cnTitel(r){
+  if(r.vast) return CN_GROEPEN[r.groep];
+  return `${CN_GROEPEN[r.groep]} ${(cnDeelNaam(r.deel) || 'vervallen onderdeel').replace(/^(Hele|Hoofd)/, m=>m.toLowerCase())}${r.orient !== 'alle' ? ' ' + r.orient : ''}`;
+}
+function cnKop(){
+  const el = document.getElementById('cn-kop'); if(!el) return;
+  const n = cnRijen.filter(cnGevuld).length;
+  el.textContent = n ? `${n} ingevuld` : 'nog niet ingevuld';
+}
+function cnTeken(){
+  const bak = document.getElementById('cn-rijen'); if(!bak) return;
+  const opt = (o, w) => Object.entries(o).map(([v,l])=>`<option value="${v}"${v===w?' selected':''}>${l}</option>`).join('');
+  bak.innerHTML = cnRijen.map(r=>{
+    const f = (veld, label, inhoud, breed) => `<div class="field" style="${breed||''}"><label for="cn-${veld}-${r.id}">${label}</label>${inhoud}</div>`;
+    const sel = (veld, o) => `<select id="cn-${veld}-${r.id}" data-cn="${r.id}" data-veld="${veld}">${opt(o, r[veld])}</select>`;
+    const delen = Object.fromEntries(cnDelen().map(o=>[o.value, o.label]));
+    const kop = r.vast ? `<div style="font-weight:600;margin-top:10px;">${CN_GROEPEN[r.groep]}</div>`
+      : `<div class="row" style="margin-top:12px;border-top:1px solid #e0dccf;padding-top:10px;">${f('groep','Afwijkend vlak',sel('groep',CN_GROEPEN))}${f('deel','Onderdeel',sel('deel',delen))}${f('orient','Kant',sel('orient',{alle:'Alle kanten',...GEVEL_LABELS}))}<button type="button" class="btn-secondary" data-cnweg="${r.id}" style="align-self:flex-end;padding:8px 12px;">− verwijderen</button></div>`;
+    return kop + `<div class="row">${f('iso','Isolatie',sel('iso',CN_ISO))}${r.iso==='iso' ? f('dikte','Dikte (mm)',`<input type="text" inputmode="numeric" class="numeric-input" id="cn-dikte-${r.id}" data-cn="${r.id}" data-veld="dikte" value="${String(r.dikte).replace(/[^0-9.,]/g,'')}" placeholder="bv. 60">`,'flex:0 0 130px;') : ''}${r.groep!=='vloer' ? f('spouw','Spouw',sel('spouw',CN_SPOUW)) : ''}</div>`;
+  }).join('');
+  cnKop();
+}
+{ const bak = document.getElementById('cn-rijen');
+  const zet = e => {
+    const id = +e.target.dataset.cn; const r = cnRijen.find(x=>x.id===id); if(!r) return;
+    r[e.target.dataset.veld] = e.target.value;
+    if(e.type === 'change' && e.target.dataset.veld !== 'dikte') setTimeout(()=>{ cnTeken(); document.getElementById(`cn-${e.target.dataset.veld}-${id}`)?.focus({preventScroll:true}); }, 0);
+    else cnKop();
+  };
+  bak?.addEventListener('input', zet); bak?.addEventListener('change', zet);
+  bak?.addEventListener('click', e=>{
+    const b = e.target.closest('[data-cnweg]'); if(!b) return;
+    if(!confirm('Dit afwijkende vlak verwijderen?')) return;
+    cnRijen = cnRijen.filter(r=>r.id !== +b.dataset.cnweg); cnTeken();
+    document.getElementById('cn-rijen').dispatchEvent(new Event('change', {bubbles:true}));
+  });
+  document.getElementById('cn-toevoegen')?.addEventListener('click', ()=>{ cnRijen.push(cnLeeg('gevel', false)); cnTeken(); });
+  document.getElementById('cn-kaart')?.addEventListener('toggle', ()=>cnTeken());   // uitbouwen kunnen intussen gewijzigd zijn
+}
+function cnDeelNaarExcel(deel){
+  const m = /^(ub|dk):(\d+)$/.exec(deel); if(!m) return deel;
+  const i = (m[1]==='ub' ? uitbouwen : dakkapellen).findIndex(x=>x.id===+m[2]);
+  return i<0 ? null : `${m[1]==='ub' ? 'uitbouw' : 'dakkapel'} ${i+1}`;
+}
+function cnDeelVanExcel(w){
+  const m = /^(uitbouw|dakkapel)\s*(\d+)$/i.exec(String(w||'').trim());
+  if(!m) return w === 'alle' ? 'alle' : 'hoofd';
+  const ub = m[1].toLowerCase()==='uitbouw', x = (ub ? uitbouwen : dakkapellen)[+m[2]-1];
+  return x ? (ub ? 'ub:' : 'dk:') + x.id : null;
+}
+function cnNaarInvoer(push){
+  let i = 0;
+  cnRijen.forEach(r=>{
+    const deel = cnDeelNaarExcel(r.deel);
+    if(deel === null || (r.vast && !cnGevuld(r))) return;
+    i++;
+    push('Constructie', i, 'vast', r.vast ? '1' : '0'); push('Constructie', i, 'vlak', r.groep); push('Constructie', i, 'onderdeel', deel); push('Constructie', i, 'kant', r.orient);
+    push('Constructie', i, 'isolatie', r.iso); push('Constructie', i, 'dikte', r.iso==='iso' ? r.dikte : ''); push('Constructie', i, 'spouw', r.spouw);
+  });
+}
+function cnUitInvoer(groepen){
+  cnRijen = Object.keys(CN_GROEPEN).map(g=>cnLeeg(g, true));
+  groepen.filter(g=>g.sectie==='Constructie').sort((a,b)=>a.index-b.index).forEach(({velden:w})=>{
+    if(!CN_GROEPEN[w.vlak]) return;
+    const deel = cnDeelVanExcel(w.onderdeel); if(deel === null) return;
+    const vast = String(w.vast) === '1';
+    const r = vast ? cnRijen.find(x=>x.vast && x.groep===w.vlak) : cnLeeg(w.vlak, false);
+    Object.assign(r, {iso:CN_ISO[w.isolatie] ? w.isolatie : '', dikte:w.dikte ?? '', spouw:CN_SPOUW[w.spouw] ? w.spouw : ''});
+    if(!vast){ r.deel = deel; r.orient = GEVEL_LABELS[w.kant] ? w.kant : 'alle'; cnRijen.push(r); }
+  });
+  cnTeken();
+}
+function cnSamenvattingRegels(regels){
+  const l = cnRijen.filter(r=>cnGevuld(r) && (r.vast || cnDeelNaam(r.deel))); if(!l.length) return;
+  regels.push({kop:'Isolatie en spouw', kleur:'vloer'});
+  l.forEach(r=>regels.push({soort:'info', label:cnTitel(r), getal:null, eenheid:'', tekst:cnTekst(r)}));
+}
+
 function samenvattingRegelsVerzamelen(){
   const R = herbereken() || laatsteResultaat;
   const regels = [];
@@ -8527,6 +8716,7 @@ function samenvattingRegelsVerzamelen(){
   });
 
   // ---------- Ramen & deuren (informatief) ----------
+  cnSamenvattingRegels(regels);
   if(typeof ramenDeurenSamenvattingRegels === 'function') ramenDeurenSamenvattingRegels(regels);
 
   // ---------- Ruimtes (indeling t.b.v. warmteverlies) ----------
@@ -8909,10 +9099,17 @@ async function exporteerPDF(opties = {}){
     // Samenvatting linksboven op pagina 1
     const samenvattingBreedte = 100;
     // Liefst in één kolom (dan blijft er meer ruimte voor tekeningen op pagina 1): zo nodig iets kleiner lettertype
-    let samSchaal = 1;
+    let samSchaal = null;
     for(const sc of [1, 0.94, 0.88, 0.82]){
       const m = samenvattingTekenen(pdf, cursorX, cursorY+4, samenvattingBreedte, samenvattingRegels, pageH - margin, sc, true);
       if(m.kolommen === 1){ samSchaal = sc; break; }
+    }
+    // Lukt één kolom niet: grootste letter waarbij alles binnen het papier past (max. 3 kolommen)
+    if(samSchaal === null){
+      samSchaal = 0.64;
+      for(const sc of [1, 0.94, 0.88, 0.82, 0.76, 0.7]){
+        if(samenvattingTekenen(pdf, cursorX, cursorY+4, samenvattingBreedte, samenvattingRegels, pageH - margin, sc, true).kolommen <= 3){ samSchaal = sc; break; }
+      }
     }
     const sam = samenvattingTekenen(pdf, cursorX, cursorY+4, samenvattingBreedte, samenvattingRegels, pageH - margin, samSchaal);
     cursorX = margin + sam.kolommen*(samenvattingBreedte + 8) + gap;
@@ -9391,6 +9588,8 @@ function verzamelInvoerData(){
   });
 
   push('Gevel', 1, 'standaard-glas', veldWaarde('rd-standaard-glas'));
+  push('Gevel', 1, 'standaard-kozijn', veldWaarde('rd-standaard-kozijn'));
+  cnNaarInvoer(push);
   ramenDeuren.forEach((rd,i)=>{
     push('RaamDeur', i+1, 'type', veldWaarde('rd-type-'+rd.id));
     push('RaamDeur', i+1, 'verdieping', rdVerdiepingNaarExcel(veldWaarde('rd-verdieping-'+rd.id)));
@@ -9403,6 +9602,9 @@ function verzamelInvoerData(){
     if(rd.vorm && veldWaarde('rd-opp-'+rd.id) !== ''){ push('RaamDeur', i+1, 'vorm-breedte', rd.vorm.b); push('RaamDeur', i+1, 'vorm-hoogte', rd.vorm.h); }
     push('RaamDeur', i+1, 'glastype', veldWaarde('rd-glastype-'+rd.id));
     push('RaamDeur', i+1, 'isolatie', veldWaarde('rd-isolatie-'+rd.id));
+    push('RaamDeur', i+1, 'kozijn', veldWaarde('rd-kozijn-'+rd.id));
+    if(veldWaarde('rd-type-'+rd.id)==='paneel'){ push('RaamDeur', i+1, 'paneel-isolatie', veldWaarde('rd-paneeliso-'+rd.id)); push('RaamDeur', i+1, 'paneel-dikte', veldWaarde('rd-paneeldikte-'+rd.id)); }
+    if(document.getElementById('rd-kv-'+rd.id)?.checked){ push('RaamDeur', i+1, 'kwaliteitsverklaring', '1'); push('RaamDeur', i+1, 'kv-merk-type', veldWaarde('rd-kvtekst-'+rd.id)); }
     push('RaamDeur', i+1, 'raambreedte', veldWaarde('rd-raambreedte-'+rd.id));
     push('RaamDeur', i+1, 'raamhoogte', veldWaarde('rd-raamhoogte-'+rd.id));
     push('RaamDeur', i+1, 'zonwering', document.getElementById('rd-zonwering-'+rd.id)?.checked ? '1' : '0');
@@ -9568,6 +9770,8 @@ function vulInvoerDataIn(rows, vanSessie){
 
     // 3b. Ramen & deuren (verdiepingen bestaan hier al)
     [...ramenDeuren].forEach(rd=>verwijderRaamDeur(rd.id));
+    if(rdStandaardKozijnSel) rdStandaardKozijnSel.value = RD_KOZIJN_LABELS[V['standaard-kozijn']] ? V['standaard-kozijn'] : '';
+    cnUitInvoer(groepen);
     if(V['standaard-glas'] !== undefined) {
       const sg = document.getElementById('rd-standaard-glas');
       if(sg) sg.value = V['standaard-glas'];
@@ -9589,6 +9793,12 @@ function vulInvoerDataIn(rows, vanSessie){
       if(gl && g.velden.glastype !== undefined){ gl.value = g.velden.glastype; }
       rd.glasHandmatig = gl ? (gl.value !== rdStandaardGlas()) : false;
       veldZetten('rd-isolatie-'+rd.id, g.velden.isolatie || 'on');
+      { const zet = (pre, w) => { const el = document.getElementById(pre+rd.id); if(el) el.value = w; };
+        zet('rd-kozijn-', RD_KOZIJN_LABELS[g.velden.kozijn] ? g.velden.kozijn : '');
+        zet('rd-paneeliso-', RD_PANEELISO_LABELS[g.velden['paneel-isolatie']] ? g.velden['paneel-isolatie'] : 'onb');
+        zet('rd-paneeldikte-', g.velden['paneel-dikte'] ?? '');
+        zet('rd-kvtekst-', g.velden['kv-merk-type'] ?? '');
+        document.getElementById('rd-kv-'+rd.id).checked = isEen(g.velden.kwaliteitsverklaring); }
       veldZetten('rd-raambreedte-'+rd.id, g.velden.raambreedte);
       veldZetten('rd-raamhoogte-'+rd.id, g.velden.raamhoogte);
       const zwCb = document.getElementById('rd-zonwering-'+rd.id);
