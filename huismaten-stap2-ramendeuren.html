@@ -459,10 +459,10 @@
   </div>
 
   <details id="cn-kaart" style="margin:18px 0 14px;">
-    <summary><b>🧱 Isolatie en spouw</b> <span id="cn-kop" class="hint"></span></summary>
-    <p class="hint">Eén regel per soort vlak. Heeft een uitbouw of een gevel een andere opbouw? Voeg dan een afwijking toe; die gaat voor op de regel erboven. Telt niet mee in de m².</p>
+    <summary><b>🧱 Isolatie en spouw</b> <span id="cn-kop" class="hint"></span> <span class="rd-zon-uitroep" id="cn-kopuitroep" style="display:none;">!</span> <span id="cn-koptekst" style="color:#c0392b;font-size:0.85rem;"></span></summary>
+    <p class="hint">Eén regel per soort vlak. Heeft een uitbouw of een gevel een andere opbouw? Voeg dan een afwijking toe; die gaat voor op de regel erboven. Wat je leeg laat, blijft gelijk aan de rest van de woning. Een rode ! betekent: het bouwjaar van dat deel moet je nog bepalen.</p>
     <div id="cn-rijen"></div>
-    <div class="btn-row"><button type="button" class="btn-secondary" id="cn-toevoegen">+ Afwijkend vlak</button></div>
+    <div class="btn-row"><button type="button" class="btn-secondary" id="cn-toevoegen">+ Afwijkend vlak</button> <button type="button" class="btn-secondary" id="cn-uitbouw">+ Uitbouw met eigen opbouw</button></div>
   </details>
 
   <div id="gs-resultaten"></div>
@@ -8457,7 +8457,14 @@ const CN_GROEPEN = {gevel:'Gevels', schuin:'Schuin dak', plat:'Plat dak', vloer:
 const CN_ISO = {'':'— kies —', on:'Ongeïsoleerd', iso:'Geïsoleerd', onb:'Onbekend'};
 const CN_SPOUW = {'':'— kies —', ja:'Met spouw', nee:'Zonder spouw', onb:'Onbekend'};
 let cnVolgendId = 1;
-const cnLeeg = (groep, vast) => ({id:cnVolgendId++, vast, groep, deel:vast ? 'alle' : 'hoofd', orient:'alle', iso:'', dikte:'', spouw:''});
+const cnLeeg = (groep, vast) => ({id:cnVolgendId++, vast, groep, deel:vast ? 'alle' : 'hoofd', orient:'alle', iso:'', dikte:'', spouw:'', jaar:'', jaarOk:false});
+// Bouwjaar van een afwijkend deel: standaard dat van de woning, met een rode ! tot het bepaald is (vaak pas op kantoor).
+function cnWoningJaar(){ const m = /\d{4}/.exec(String((projectGegevens() || {}).bouwjaar || '')); return m ? m[0] : ''; }
+function cnJaar(r){ return r.jaar || cnWoningJaar(); }
+function cnJaarOpen(r){ return !r.vast && !r.jaarOk && !!cnDeelNaam(r.deel); }
+function cnJaarTekst(r){ return `bouwjaar ${cnJaar(r) || 'onbekend'}${r.jaarOk ? '' : ' (nog bepalen!)'}`; }
+// Regels van dezelfde uitbouw of dakkapel delen hun bouwjaar
+function cnJaarDelen(r){ if(/^(ub|dk):/.test(r.deel)) cnRijen.forEach(x=>{ if(!x.vast && x.deel===r.deel){ x.jaar = r.jaar; x.jaarOk = r.jaarOk; } }); }
 let cnRijen = Object.keys(CN_GROEPEN).map(g=>cnLeeg(g, true));
 function cnDelen(){
   return [{value:'alle', label:'Hele woning'}, {value:'hoofd', label:'Hoofdgebouw'},
@@ -8477,15 +8484,23 @@ function cnPast(rij, r){
 function constructiesPerVlak(){
   const x = berekenAlles();
   return (x.schil.regels || []).map(r=>{
-    const c = cnRijen.filter(rij=>cnPast(rij, r)).pop();
-    return {groep:r.groep, orient:r.orient, label:r.label, opp:r.opp, isolatie:c ? c.iso : '', dikte:c && c.iso === 'iso' ? (parseFloat(String(c.dikte).replace(',','.')) || null) : null, spouw:c ? c.spouw : ''};
+    // Regels van algemeen naar afwijkend; een leeg veld laat de eerdere keuze staan.
+    const c = {iso:'', dikte:'', spouw:'', jaar:cnWoningJaar(), ok:true};
+    cnRijen.filter(rij=>cnPast(rij, r)).forEach(rij=>{
+      if(rij.iso){ c.iso = rij.iso; c.dikte = rij.dikte; }
+      if(rij.spouw) c.spouw = rij.spouw;
+      if(!rij.vast){ c.jaar = cnJaar(rij); c.ok = rij.jaarOk; }
+    });
+    return {groep:r.groep, orient:r.orient, label:r.label, opp:r.opp, isolatie:c.iso, dikte:c.iso === 'iso' ? (parseFloat(String(c.dikte).replace(',','.')) || null) : null,
+      spouw:r.groep === 'vloer' ? '' : c.spouw, bouwjaar:c.jaar, bouwjaarBepaald:c.ok};
   });
 }
-function cnGevuld(r){ return !!(r.iso || r.spouw); }
+function cnGevuld(r){ return !r.vast || !!(r.iso || r.spouw); }
 function cnTekst(r){
   const uit = [];
   if(r.iso) uit.push(r.iso === 'onb' ? 'isolatie onbekend' : CN_ISO[r.iso].toLowerCase() + (r.iso === 'iso' ? (r.dikte ? ` ${r.dikte} mm` : ' (dikte onbekend)') : ''));
   if(r.spouw && (r.groep === 'gevel' || r.groep === 'schuin' || r.groep === 'plat')) uit.push(r.spouw === 'onb' ? 'spouw onbekend' : CN_SPOUW[r.spouw].toLowerCase());
+  if(!r.vast) uit.push(cnJaarTekst(r));
   return uit.join(', ');
 }
 function cnTitel(r){
@@ -8496,6 +8511,11 @@ function cnKop(){
   const el = document.getElementById('cn-kop'); if(!el) return;
   const n = cnRijen.filter(cnGevuld).length;
   el.textContent = n ? `${n} ingevuld` : 'nog niet ingevuld';
+  const open = new Set(cnRijen.filter(cnJaarOpen).map(r=>/^(ub|dk):/.test(r.deel) ? r.deel : r.id)).size;
+  const u = document.getElementById('cn-kopuitroep'), t = document.getElementById('cn-koptekst');
+  if(u) u.style.display = open ? 'inline-block' : 'none';
+  if(t) t.textContent = open ? (open === 1 ? 'bouwjaar nog bepalen' : `${open} bouwjaren nog bepalen`) : '';
+  cnRijen.forEach(r=>{ const e = document.getElementById('cn-uitroep-'+r.id); if(e) e.style.display = cnJaarOpen(r) ? 'inline-block' : 'none'; });
 }
 function cnTeken(){
   const bak = document.getElementById('cn-rijen'); if(!bak) return;
@@ -8506,15 +8526,26 @@ function cnTeken(){
     const delen = Object.fromEntries(cnDelen().map(o=>[o.value, o.label]));
     const kop = r.vast ? `<div style="font-weight:600;margin-top:10px;">${CN_GROEPEN[r.groep]}</div>`
       : `<div class="row" style="margin-top:12px;border-top:1px solid #e0dccf;padding-top:10px;">${f('groep','Afwijkend vlak',sel('groep',CN_GROEPEN))}${f('deel','Onderdeel',sel('deel',delen))}${f('orient','Kant',sel('orient',{alle:'Alle kanten',...GEVEL_LABELS}))}<button type="button" class="btn-secondary" data-cnweg="${r.id}" style="align-self:flex-end;padding:8px 12px;">− verwijderen</button></div>`;
-    return kop + `<div class="row">${f('iso','Isolatie',sel('iso',CN_ISO))}${r.iso==='iso' ? f('dikte','Dikte (mm)',`<input type="text" inputmode="numeric" class="numeric-input" id="cn-dikte-${r.id}" data-cn="${r.id}" data-veld="dikte" value="${String(r.dikte).replace(/[^0-9.,]/g,'')}" placeholder="bv. 60">`,'flex:0 0 130px;') : ''}${r.groep!=='vloer' ? f('spouw','Spouw',sel('spouw',CN_SPOUW)) : ''}</div>`;
+    const eerste = r.vast ? '— kies —' : 'Gelijk aan de rest';
+    const jaar = r.vast ? '' : `<div class="row">${f('jaar','Bouwjaar van dit deel',`<input type="text" inputmode="numeric" maxlength="4" class="numeric-input" id="cn-jaar-${r.id}" data-cn="${r.id}" data-veld="jaar" value="${String(r.jaar).replace(/\D/g,'')}" placeholder="${cnWoningJaar() ? cnWoningJaar() + ' (woning)' : 'bv. 1985'}">`,'flex:0 0 170px;')}
+      <div class="field" style="display:flex;flex-direction:row;align-items:center;gap:8px;min-height:40px;align-self:flex-end;"><input type="checkbox" id="cn-jaarOk-${r.id}" data-cn="${r.id}" data-veld="jaarOk" style="width:auto;margin:0;"${r.jaarOk?' checked':''}><label for="cn-jaarOk-${r.id}" style="margin:0;">Bouwjaar bepaald</label><span class="rd-zon-uitroep" id="cn-uitroep-${r.id}" title="Bouwjaar nog bepalen" style="display:none;">!</span></div></div>`;
+    return kop + `<div class="row">${f('iso','Isolatie',sel('iso',{...CN_ISO,'':eerste}))}${r.iso==='iso' ? f('dikte','Dikte (mm)',`<input type="text" inputmode="numeric" class="numeric-input" id="cn-dikte-${r.id}" data-cn="${r.id}" data-veld="dikte" value="${String(r.dikte).replace(/[^0-9.,]/g,'')}" placeholder="bv. 60">`,'flex:0 0 130px;') : ''}${r.groep!=='vloer' ? f('spouw','Spouw',sel('spouw',{...CN_SPOUW,'':eerste})) : ''}</div>` + jaar;
   }).join('');
   cnKop();
 }
 { const bak = document.getElementById('cn-rijen');
   const zet = e => {
     const id = +e.target.dataset.cn; const r = cnRijen.find(x=>x.id===id); if(!r) return;
-    r[e.target.dataset.veld] = e.target.value;
-    if(e.type === 'change' && e.target.dataset.veld !== 'dikte') setTimeout(()=>{ cnTeken(); document.getElementById(`cn-${e.target.dataset.veld}-${id}`)?.focus({preventScroll:true}); }, 0);
+    const veld = e.target.dataset.veld;
+    if(veld === 'jaarOk'){ r.jaarOk = e.target.checked; }
+    else if(veld === 'jaar'){ const w = e.target.value.replace(/\D/g,''); if(w !== r.jaar){ r.jaar = w; r.jaarOk = /^(1[5-9]|20)\d\d$/.test(w); } }   // jaar ingevuld = bepaald
+    else r[veld] = e.target.value;
+    if(veld === 'deel' && e.type === 'change'){ const x = cnRijen.find(q=>q !== r && !q.vast && q.deel === r.deel && /^(ub|dk):/.test(r.deel)); if(x){ r.jaar = x.jaar; r.jaarOk = x.jaarOk; } }
+    if(veld === 'jaar' || veld === 'jaarOk'){
+      cnJaarDelen(r);
+      cnRijen.forEach(x=>{ const j = document.getElementById('cn-jaar-'+x.id), k = document.getElementById('cn-jaarOk-'+x.id); if(j && j !== e.target) j.value = x.jaar; if(k) k.checked = x.jaarOk; });
+      cnKop();
+    } else if(e.type === 'change' && veld !== 'dikte') setTimeout(()=>{ cnTeken(); document.getElementById(`cn-${e.target.dataset.veld}-${id}`)?.focus({preventScroll:true}); }, 0);
     else cnKop();
   };
   bak?.addEventListener('input', zet); bak?.addEventListener('change', zet);
@@ -8522,6 +8553,16 @@ function cnTeken(){
     const b = e.target.closest('[data-cnweg]'); if(!b) return;
     if(!confirm('Dit afwijkende vlak verwijderen?')) return;
     cnRijen = cnRijen.filter(r=>r.id !== +b.dataset.cnweg); cnTeken();
+    document.getElementById('cn-rijen').dispatchEvent(new Event('change', {bubbles:true}));
+  });
+  document.getElementById('cn-uitbouw')?.addEventListener('click', ()=>{
+    // Eén klik per uitbouw: gevel, dak en vloer tegelijk. Neemt de eerste uitbouw die nog geen eigen regels heeft.
+    if(!uitbouwen.length){ alert('Voeg eerst hierboven een uitbouw toe.'); return; }
+    const u = uitbouwen.find(x=>!cnRijen.some(r=>!r.vast && r.deel === 'ub:'+x.id));
+    if(!u){ alert('Elke uitbouw heeft al eigen regels.'); return; }
+    const dak = (document.getElementById('ub-daktype-'+u.id)?.value || 'plat') === 'zadel' ? 'schuin' : 'plat';
+    ['gevel', dak, 'vloer'].forEach(g=>{ const r = cnLeeg(g, false); r.deel = 'ub:'+u.id; cnRijen.push(r); });
+    cnTeken();
     document.getElementById('cn-rijen').dispatchEvent(new Event('change', {bubbles:true}));
   });
   document.getElementById('cn-toevoegen')?.addEventListener('click', ()=>{ cnRijen.push(cnLeeg('gevel', false)); cnTeken(); });
@@ -8546,6 +8587,7 @@ function cnNaarInvoer(push){
     i++;
     push('Constructie', i, 'vast', r.vast ? '1' : '0'); push('Constructie', i, 'vlak', r.groep); push('Constructie', i, 'onderdeel', deel); push('Constructie', i, 'kant', r.orient);
     push('Constructie', i, 'isolatie', r.iso); push('Constructie', i, 'dikte', r.iso==='iso' ? r.dikte : ''); push('Constructie', i, 'spouw', r.spouw);
+    if(!r.vast){ push('Constructie', i, 'bouwjaar', r.jaar); push('Constructie', i, 'bouwjaar-bepaald', r.jaarOk ? '1' : '0'); }
   });
 }
 function cnUitInvoer(groepen){
@@ -8555,7 +8597,7 @@ function cnUitInvoer(groepen){
     const deel = cnDeelVanExcel(w.onderdeel); if(deel === null) return;
     const vast = String(w.vast) === '1';
     const r = vast ? cnRijen.find(x=>x.vast && x.groep===w.vlak) : cnLeeg(w.vlak, false);
-    Object.assign(r, {iso:CN_ISO[w.isolatie] ? w.isolatie : '', dikte:w.dikte ?? '', spouw:CN_SPOUW[w.spouw] ? w.spouw : ''});
+    Object.assign(r, {iso:CN_ISO[w.isolatie] ? w.isolatie : '', dikte:w.dikte ?? '', spouw:CN_SPOUW[w.spouw] ? w.spouw : '', jaar:String(w.bouwjaar ?? '').replace(/\D/g,''), jaarOk:String(w['bouwjaar-bepaald']) === '1'});
     if(!vast){ r.deel = deel; r.orient = GEVEL_LABELS[w.kant] ? w.kant : 'alle'; cnRijen.push(r); }
   });
   cnTeken();
@@ -8563,7 +8605,7 @@ function cnUitInvoer(groepen){
 function cnSamenvattingRegels(regels){
   const l = cnRijen.filter(r=>cnGevuld(r) && (r.vast || cnDeelNaam(r.deel))); if(!l.length) return;
   regels.push({kop:'Isolatie en spouw', kleur:'vloer'});
-  l.forEach(r=>regels.push({soort:'info', label:cnTitel(r), getal:null, eenheid:'', tekst:cnTekst(r)}));
+  l.forEach(r=>regels.push({soort:'info', label:cnTitel(r), getal:null, eenheid:'', tekst:cnTekst(r), kleur:cnJaarOpen(r) ? 'dak' : undefined}));
 }
 
 function samenvattingRegelsVerzamelen(){
