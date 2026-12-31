@@ -153,6 +153,16 @@
   .rd-blok.dicht .rd-body{display:none;}
   .rd-blok:not(.dicht) .rd-samenvatting{display:none;}
   .rd-blok.leeg .rd-samenvatting{color:#b5651d;}
+  #vk-kaart{ border:1px solid #cfd9d2; background:#f6faf7; border-radius:10px; padding:0 12px; margin-bottom:16px; }
+  #vk-kaart > summary{ cursor:pointer; padding:12px 0; font-size:0.9rem; line-height:1.5; }
+  #vk-kaart .vk-raster{ display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px 14px; margin-bottom:12px; }
+  #vk-kaart .vk-vak{ border:2px solid transparent; border-radius:8px; padding:6px 8px; min-width:0; }
+  #vk-kaart .vk-vak.anders{ border-color:#d9822b; background:#fff6ea; }
+  #vk-kaart .vk-vak.open{ border-color:#c0392b; background:#fdf1ef; }
+  #vk-kaart .vk-vak label{ display:block; }
+  #vk-kaart .vk-vak select, #vk-kaart .vk-vak input{ width:100%; box-sizing:border-box; }
+  #vk-kaart .vk-vak input{ padding:9px 10px; border:1px solid #cfc9ba; border-radius:8px; font-size:16px; background:#fff; }
+  #vk-kaart .vk-tussenkop{ font-weight:600; margin:4px 0 6px; }
   .rd-zon-uitroep{color:#fff;background:#c0392b;font-weight:800;border-radius:50%;width:20px;height:20px;line-height:20px;text-align:center;font-size:0.85rem;flex:0 0 auto;}
   .ru-tekst{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;font-size:1rem;background:white;}
   .ru-mini{margin:4px 0 8px;}
@@ -756,6 +766,12 @@
     <div id="tw-uitkomst"></div>
     <div class="btn-row"><button type="button" class="btn-secondary" id="tw-schets">✏️ Bekijk in de schets</button></div>
     <p class="hint">Meet binnen, in cm, tot de muur. Bij een schuin dak: horizontaal, op de ingevulde hoogte, tot waar je het dak raakt. Met beide afstanden ingevuld staat de stempel vanzelf in de schets. Badkamer = de douche of het bad, niet de wastafel. Grijze getallen zijn geschat (met je vinger neergezet), nog niet gemeten.</p>
+  </details>
+  <details id="vk-kaart">
+    <summary><b>⚙️ Vabi-keuzes</b> <span id="vk-kop" class="hint"></span> <span class="rd-zon-uitroep" id="vk-uitroep" style="display:none;">!</span> <span id="vk-koptekst" style="color:#c0392b;font-size:0.85rem;"></span></summary>
+    <p class="hint">Alles staat op wat het meest voorkomt. Zet alleen om wat bij deze woning anders is; dat krijgt een oranje rand. Deze keuzes gaan mee naar de Vabi-xml en veranderen de m² in Huismaten niet.</p>
+    <div id="vk-rijen"></div>
+    <div class="btn-row"><button type="button" class="btn-secondary" id="vk-standaard">Alles terug naar standaard</button></div>
   </details>
   <div style="font-weight:600;margin-bottom:8px;">Ramen &amp; deuren</div>
   <div class="row">
@@ -8608,6 +8624,130 @@ function cnSamenvattingRegels(regels){
   l.forEach(r=>regels.push({soort:'info', label:cnTitel(r), getal:null, eenheid:'', tekst:cnTekst(r), kleur:cnJaarOpen(r) ? 'dak' : undefined}));
 }
 
+// ============================================================
+// Vabi-keuzes: schakelaars met de meest voorkomende keuze als standaard. Verandert geen m².
+// VK bevat alleen wat zelf gekozen is; de rest volgt de standaard (ventilatie hangt af van het bouwjaar).
+// ============================================================
+const VK_VELDEN = {
+  ketelplaats:{label:'Ketel', std:'binnen', opties:{binnen:'Binnen de thermische schil', buiten:'Buiten de thermische schil'}},
+  regeling:{label:'Regeling verwarming', std:'hoofdvertrek', opties:{hoofdvertrek:'Kamerthermostaat in hoofdvertrek', naregeling:'Centraal met naregeling per ruimte', individueel:'Individueel per ruimte', onbekend:'Onbekend'}},
+  wanden:{label:'Wanden', std:'metselwerk', opties:{metselwerk:'Metselwerk (zwaar)', beton:'Beton (zeer zwaar)', binnen_geisoleerd:'Van binnenuit geïsoleerd (licht)'}},
+  vloer:{label:'Begane grondvloer grenst aan', std:'kruipruimte', opties:{kruipruimte:'Kruipruimte', grond:'Grond'}},
+  zolder:{label:'Zolder meetellen in Vabi', std:'ja', opties:{ja:'Ja', nee:'Nee'}},
+  ventilatie:{label:'Ventilatie', std:()=>vkVentilatieStd(), opties:{'':'— kies —', A:'A: natuurlijk', C:'C: mechanische afzuiging', D:'D: balans met WTW'}},
+  metaal:{label:'Metalen kozijnen', std:'nee', opties:{nee:'Nee, hout of kunststof', ja:'Ja, bij deze ramen'}}
+};
+const VK_TEKST = {
+  ketel:{kop:'Ketel (leeg = nog invullen in Vabi)', velden:{'ketel-merk':'Merk', 'ketel-type':'Type', 'ketel-jaar':'Fabricagejaar', 'ketel-cw':'CW-klasse (1 t/m 6)'}},
+  vent:{kop:'Ventilatiebox', velden:{'vent-merk':'Merk', 'vent-type':'Type', 'vent-jaar':'Fabricagejaar'}}
+};
+let VK = {};
+// Bouwjaar tot en met 1980: meestal A. Daarna geen vaste standaard: vanaf 2015 vaak C of D, dus zelf kiezen.
+function vkVentilatieStd(){ const j = +cnWoningJaar(); return j && j <= 1980 ? 'A' : ''; }
+function vkStd(k){ const v = VK_VELDEN[k].std; return typeof v === 'function' ? v() : v; }
+function vkRamen(){ return ramenDeuren.filter(rd=>{ const t = document.getElementById('rd-type-'+rd.id)?.value; return t !== 'deur' && t !== 'paneel' && document.getElementById('rd-kozijn-'+rd.id); }); }
+function vkIsMetaal(k){ return k === 'm' || k === 'mt'; }
+function vkHeeftMetaal(){ return vkIsMetaal(rdStandaardKozijn()) || vkRamen().some(rd=>vkIsMetaal(document.getElementById('rd-kozijn-'+rd.id).value)); }
+function vkWaarde(k){
+  if(k === 'metaal') return VK.metaal === 'ja' || vkHeeftMetaal() ? 'ja' : 'nee';
+  return VK[k] !== undefined ? VK[k] : vkStd(k);
+}
+// Voor de Vabi-xml
+function vabiKeuzes(){
+  const uit = {}; Object.keys(VK_VELDEN).forEach(k=>uit[k] = vkWaarde(k));
+  Object.values(VK_TEKST).forEach(g=>Object.keys(g.velden).forEach(k=>uit[k] = String(VK[k] || '').trim()));
+  uit.anders = Object.keys(VK_VELDEN).filter(k=>uit[k] !== vkStd(k));
+  return uit;
+}
+function vkVentTekst(){
+  const j = +cnWoningJaar();
+  if(!j) return 'Bouwjaar onbekend: kies zelf.';
+  if(j <= 1980) return `Bouwjaar ${j}: meestal A.`;
+  if(j >= 2015) return `Bouwjaar ${j}: vaak C of D.`;
+  return `Bouwjaar ${j}: geen vaste standaard, kies zelf.`;
+}
+function vkKop(){
+  const K = vabiKeuzes(), n = K.anders.length, open = !K.ventilatie, leeg = K.metaal === 'ja' && !vkHeeftMetaal();
+  const zet = (id, t) => { const e = document.getElementById(id); if(e) e.textContent = t; };
+  zet('vk-kop', n ? `${n} anders dan standaard` : 'alles standaard');
+  zet('vk-koptekst', [open ? 'ventilatie nog kiezen' : '', leeg ? 'metalen ramen nog aanwijzen' : ''].filter(Boolean).join(', '));
+  const u = document.getElementById('vk-uitroep'); if(u) u.style.display = open || leeg ? 'inline-block' : 'none';
+}
+function vkVeilig(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]); }
+function vkTeken(){
+  const bak = document.getElementById('vk-rijen'); if(!bak) return;
+  const opt = (o, w) => Object.entries(o).map(([v,l])=>`<option value="${v}"${v===w?' selected':''}>${l}</option>`).join('');
+  const K = vabiKeuzes();
+  let html = '<div class="vk-raster">' + Object.entries(VK_VELDEN).map(([k,v])=>{
+    const kl = k === 'ventilatie' && !K[k] ? ' open' : K.anders.includes(k) ? ' anders' : '';
+    return `<div class="vk-vak${kl}"><label for="vk-${k}">${v.label}</label><select id="vk-${k}" data-vk="${k}">${opt(v.opties, K[k])}</select>${k === 'ventilatie' ? `<div class="hint">${vkVentTekst()}</div>` : ''}</div>`;
+  }).join('') + '</div>';
+  if(K.metaal === 'ja'){
+    const R = vkRamen();
+    html += '<div class="vk-tussenkop">Welke ramen zijn van metaal?</div>' + (vkIsMetaal(rdStandaardKozijn()) ? '<p class="hint">Het standaard kozijn hieronder staat op metaal: ramen op "Standaard" zijn dus van metaal.</p>' : '')
+      + (R.length ? '<div class="vk-raster">' + R.map(rd=>{
+        const w = document.getElementById('rd-kozijn-'+rd.id).value, d = berekenRaamDeurData(rd);
+        return `<div class="vk-vak${vkIsMetaal(w || rdStandaardKozijn()) ? ' anders' : ''}"><label for="vk-raam-${rd.id}">${vkVeilig(d.naam)} (${vkVeilig(d.gevelKey || '')}${d.raamOpp ? ', ' + n2(d.raamOpp) + ' m²' : ''})</label><select id="vk-raam-${rd.id}" data-vkraam="${rd.id}">${opt({'':'Standaard', ...RD_KOZIJN_LABELS}, w)}</select></div>`;
+      }).join('') + '</div>' : '<p class="hint">Er zijn nog geen ramen ingevoerd.</p>');
+  }
+  Object.entries(VK_TEKST).forEach(([g,o])=>{
+    if(g === 'vent' && K.ventilatie !== 'C' && K.ventilatie !== 'D') return;
+    html += `<div class="vk-tussenkop">${o.kop}</div><div class="vk-raster">` + Object.entries(o.velden).map(([k,l])=>
+      `<div class="vk-vak"><label for="vk-${k}">${l}</label><input type="text" id="vk-${k}" data-vk="${k}"${/jaar|cw/.test(k) ? ` inputmode="numeric" maxlength="${/cw/.test(k) ? 1 : 4}"` : ''} value="${vkVeilig(VK[k])}"></div>`).join('') + '</div>';
+  });
+  bak.innerHTML = html;
+  vkKop();
+}
+{ const bak = document.getElementById('vk-rijen');
+  const opnieuw = id => setTimeout(()=>{ vkTeken(); document.getElementById(id)?.focus({preventScroll:true}); if(typeof autosavePlan === 'function') autosavePlan(); }, 0);
+  const metaalWeg = () => {
+    vkRamen().forEach(rd=>{ const e = document.getElementById('rd-kozijn-'+rd.id); if(vkIsMetaal(e.value)) e.value = ''; });
+    if(rdStandaardKozijnSel && vkIsMetaal(rdStandaardKozijnSel.value)) rdStandaardKozijnSel.value = 'hk';
+    delete VK.metaal; onRamenDeurenWijziging();
+  };
+  bak?.addEventListener('input', e=>{ const k = e.target.dataset.vk; if(k && e.target.tagName === 'INPUT'){
+    if(/jaar/.test(k)) e.target.value = e.target.value.replace(/\D/g,''); if(/cw/.test(k)) e.target.value = e.target.value.replace(/[^1-6]/g,'');
+    if(e.target.value.trim()) VK[k] = e.target.value; else delete VK[k];
+  } });
+  bak?.addEventListener('change', e=>{
+    const k = e.target.dataset.vk, raam = e.target.dataset.vkraam;
+    if(raam){ const el = document.getElementById('rd-kozijn-'+raam); if(el){ el.value = e.target.value; VK.metaal = 'ja'; onRamenDeurenWijziging(); } opnieuw(e.target.id); return; }
+    if(!k || e.target.tagName !== 'SELECT') return;
+    if(k === 'metaal' && e.target.value === 'nee'){
+      if(vkHeeftMetaal() && !confirm('Alle ramen terug naar hout of kunststof?')){ opnieuw(e.target.id); return; }
+      metaalWeg();
+    } else if(e.target.value === vkStd(k)) delete VK[k]; else VK[k] = e.target.value;
+    opnieuw(e.target.id);
+  });
+  document.getElementById('vk-standaard')?.addEventListener('click', ()=>{
+    if(!confirm('Alle schakelaars terug naar standaard? Ketel- en ventilatiegegevens blijven staan.')) return;
+    Object.keys(VK_VELDEN).forEach(k=>delete VK[k]); if(vkHeeftMetaal()) metaalWeg(); opnieuw('vk-standaard');
+  });
+  document.getElementById('vk-kaart')?.addEventListener('toggle', ()=>vkTeken());   // bouwjaar of ramen kunnen intussen gewijzigd zijn
+  setInterval(()=>{ if(!document.getElementById('vk-kaart')?.open) vkKop(); }, 3000);
+}
+function vkNaarInvoer(push){
+  const K = vabiKeuzes();
+  Object.keys(K).filter(k=>k !== 'anders').forEach(k=>push('Vabi', 1, k, K[k]));
+  push('Vabi', 1, 'zelf-gekozen', Object.keys(VK_VELDEN).filter(k=>VK[k] !== undefined).join(','));
+}
+function vkUitInvoer(groepen){
+  VK = {};
+  const w = (groepen.find(g=>g.sectie === 'Vabi') || {velden:{}}).velden, zelf = String(w['zelf-gekozen'] || '').split(',');
+  Object.entries(VK_VELDEN).forEach(([k,v])=>{ if(zelf.includes(k) && w[k] !== undefined && v.opties[w[k]] !== undefined) VK[k] = String(w[k]); });
+  Object.values(VK_TEKST).forEach(g=>Object.keys(g.velden).forEach(k=>{ if(w[k] !== undefined && String(w[k]).trim() !== '') VK[k] = String(w[k]); }));
+}
+function vkSamenvattingRegels(regels){
+  const K = vabiKeuzes(), l = Object.keys(VK_VELDEN).filter(k=>K.anders.includes(k)).map(k=>[VK_VELDEN[k].label, VK_VELDEN[k].opties[K[k]]]);
+  Object.entries({Ketel:'ketel', Ventilatiebox:'vent'}).forEach(([naam,p])=>{
+    if(p === 'vent' && K.ventilatie !== 'C' && K.ventilatie !== 'D') return;
+    const t = [K[p+'-merk'], K[p+'-type'], K[p+'-jaar'], p === 'ketel' && K['ketel-cw'] ? 'CW-' + K['ketel-cw'] : ''].filter(Boolean).join(', ').replace(/[<>]/g,''); if(t) l.push([naam, t]);
+  });
+  if(!l.length) return;
+  regels.push({kop:'Vabi-keuzes (anders dan standaard)', kleur:'vloer'});
+  l.forEach(([a,b])=>regels.push({soort:'info', label:a, getal:null, eenheid:'', tekst:b}));
+}
+
 function samenvattingRegelsVerzamelen(){
   const R = herbereken() || laatsteResultaat;
   const regels = [];
@@ -8759,6 +8899,7 @@ function samenvattingRegelsVerzamelen(){
 
   // ---------- Ramen & deuren (informatief) ----------
   cnSamenvattingRegels(regels);
+  vkSamenvattingRegels(regels);
   if(typeof ramenDeurenSamenvattingRegels === 'function') ramenDeurenSamenvattingRegels(regels);
 
   // ---------- Ruimtes (indeling t.b.v. warmteverlies) ----------
@@ -9632,6 +9773,7 @@ function verzamelInvoerData(){
   push('Gevel', 1, 'standaard-glas', veldWaarde('rd-standaard-glas'));
   push('Gevel', 1, 'standaard-kozijn', veldWaarde('rd-standaard-kozijn'));
   cnNaarInvoer(push);
+  vkNaarInvoer(push);
   ramenDeuren.forEach((rd,i)=>{
     push('RaamDeur', i+1, 'type', veldWaarde('rd-type-'+rd.id));
     push('RaamDeur', i+1, 'verdieping', rdVerdiepingNaarExcel(veldWaarde('rd-verdieping-'+rd.id)));
@@ -9814,6 +9956,7 @@ function vulInvoerDataIn(rows, vanSessie){
     [...ramenDeuren].forEach(rd=>verwijderRaamDeur(rd.id));
     if(rdStandaardKozijnSel) rdStandaardKozijnSel.value = RD_KOZIJN_LABELS[V['standaard-kozijn']] ? V['standaard-kozijn'] : '';
     cnUitInvoer(groepen);
+    vkUitInvoer(groepen);
     if(V['standaard-glas'] !== undefined) {
       const sg = document.getElementById('rd-standaard-glas');
       if(sg) sg.value = V['standaard-glas'];
@@ -9938,6 +10081,7 @@ function vulInvoerDataIn(rows, vanSessie){
   herbereken();
   if(typeof window.schetsUitInvoer === 'function') window.schetsUitInvoer(groepen, vanSessie);
   if(typeof window.opmerkingenUitInvoer === 'function') window.opmerkingenUitInvoer(groepen);
+  vkTeken();
 }
 
 function xlsxKolomBreedtes(aoa){
